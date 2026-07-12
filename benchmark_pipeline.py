@@ -189,7 +189,18 @@ def load_custom_hybrid_model(
         dl_kwargs = dict(repo_id=model_path, filename="tokenizer.json")
         if subfolder:
             dl_kwargs["subfolder"] = subfolder
-        tokenizer_json_path = hf_hub_download(**dl_kwargs)
+        try:
+            tokenizer_json_path = hf_hub_download(**dl_kwargs)
+        except Exception:
+            if not subfolder:
+                # Try fallback to last-checkpoint subfolder if root has no tokenizer.json
+                print("[pipeline] tokenizer.json not found in root, trying subfolder='last-checkpoint'...")
+                dl_kwargs["subfolder"] = "last-checkpoint"
+                tokenizer_json_path = hf_hub_download(**dl_kwargs)
+                subfolder = "last-checkpoint"
+            else:
+                raise
+
         tokenizer = PreTrainedTokenizerFast(
             tokenizer_file=tokenizer_json_path,
             bos_token="<s>",
@@ -214,7 +225,16 @@ def load_custom_hybrid_model(
     if subfolder:
         load_kwargs["subfolder"] = subfolder
 
-    model = AutoModelForCausalLM.from_pretrained(model_path, **load_kwargs)
+    try:
+        model = AutoModelForCausalLM.from_pretrained(model_path, **load_kwargs)
+    except Exception:
+        if not load_kwargs.get("subfolder"):
+            print("[pipeline] Weights not found in root, trying subfolder='last-checkpoint'...")
+            load_kwargs["subfolder"] = "last-checkpoint"
+            model = AutoModelForCausalLM.from_pretrained(model_path, **load_kwargs)
+        else:
+            raise
+
     model = model.to(device)
     model.eval()
 
@@ -234,7 +254,7 @@ def main():
         formatter_class=argparse.RawTextHelpFormatter,
     )
     parser.add_argument("--model_path", type=str, default=DEFAULT_HF_REPO, help=f"Model repository path (default: {DEFAULT_HF_REPO})")
-    parser.add_argument("--subfolder", type=str, default=None, help="Subfolder inside HF repository (e.g. 'last-checkpoint').")
+    parser.add_argument("--subfolder", type=str, default="last-checkpoint", help="Subfolder inside HF repository (default: 'last-checkpoint').")
     
     suite_group = parser.add_mutually_exclusive_group()
     suite_group.add_argument("--suite", "-s", type=str, choices=list(BENCHMARK_SUITES.keys()), default="slm_core",

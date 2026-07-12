@@ -37,3 +37,5 @@ outputs/
 *.swo
 *~
 *.json
+*.csv
+*.png
