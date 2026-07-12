@@ -340,11 +340,10 @@ def generate_text(
 
 def interactive_loop(model, tokenizer, device, args):
     """Simple REPL for chatting with the model."""
-    print("╔══════════════════════════════════════════════════════════╗")
-    print("║        HybridFourierLM – Interactive Inference          ║")
-    print("║  Type your prompt and press Enter.                      ║")
-    print("║  Commands:  /clear  /config  /quit                      ║")
-    print("╚══════════════════════════════════════════════════════════╝\n")
+    print("╔═════════════════════════════════════════════════════════════════════════╗")
+    print("║        HybridFourierLM – Interactive Inference (`inference.py`)         ║")
+    print("║  Commands:  /paste (multi-line)   /file <path>   /clear   /quit         ║")
+    print("╚═════════════════════════════════════════════════════════════════════════╝\n")
 
     gen_params = dict(
         max_new_tokens=args.max_new_tokens,
@@ -374,6 +373,34 @@ def interactive_loop(model, tokenizer, device, args):
         if prompt.lower() == "/config":
             print(json.dumps(gen_params, indent=2, default=str))
             continue
+        if prompt.lower().startswith("/file "):
+            filepath = prompt[6:].strip().strip("'\"")
+            try:
+                with open(filepath, "r", encoding="utf-8") as f:
+                    prompt = f.read().strip()
+                print(f"\033[2m[Loaded {len(prompt)} characters from '{filepath}']\033[0m")
+            except Exception as e:
+                print(f"\033[1;31m[Error loading file: {e}]\033[0m")
+                continue
+        elif prompt.lower() in ("/paste", "/multiline", "/p"):
+            print("\033[1;33m[Multi-line Paste Mode active: paste your long prompt below. Type '/end' on a new line when finished]\033[0m")
+            lines = []
+            while True:
+                try:
+                    line = input()
+                    if line.strip().lower() in ("/end", '"""', "'''"):
+                        break
+                    lines.append(line)
+                except (EOFError, KeyboardInterrupt):
+                    break
+            prompt = "\n".join(lines).strip()
+            if not prompt:
+                continue
+            print(f"\033[2m[Read {len(prompt)} characters across {len(lines)} lines]\033[0m")
+
+        prompt_tokens = len(tokenizer.encode(prompt))
+        if prompt_tokens > 100:
+            print(f"\033[2m[Prefilling {prompt_tokens} prompt tokens...]\033[0m")
 
         t0 = time.perf_counter()
         output = generate_text(model, tokenizer, prompt, device, **gen_params)

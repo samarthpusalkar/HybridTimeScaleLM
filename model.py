@@ -128,24 +128,54 @@ class LinearFourierMixer(nn.Module):
         Q_rot = Q_rot.float()
         K_rot = K_rot.float()
 
-        A = torch.einsum('b i h m, b j h m -> b h i j', Q_rot, K_rot)
-        A = A / math.sqrt(self.num_modes * 2)
+        if seq_len > 512:
+            v1_heads = v1.view(B, seq_len, self.num_heads, self.head_dim)
+            out_chunks = []
+            chunk_size = 256 if seq_len > 1024 else 512
+            for i_start in range(0, seq_len, chunk_size):
+                i_end = min(i_start + chunk_size, seq_len)
+                Q_chunk = Q_rot[:, i_start:i_end, :, :]       # [B, C, H, 2M]
+                K_past = K_rot[:, :i_end, :, :]               # [B, j_max, H, 2M]
+                v1_past = v1_heads[:, :i_end, :, :].float()   # [B, j_max, H, D]
 
-        causal_mask = torch.tril(torch.ones(seq_len, seq_len, device=x.device, dtype=A.dtype))
-        A = A * causal_mask.unsqueeze(0).unsqueeze(0)
+                A_chunk = torch.einsum('b i h m, b j h m -> b h i j', Q_chunk, K_past)
+                A_chunk = A_chunk / math.sqrt(self.num_modes * 2)
 
-        if attention_mask is not None:
-            pad_mask = attention_mask[:, None, None, :].to(dtype=A.dtype)
-            A = A * pad_mask
+                i_abs = torch.arange(i_start, i_end, device=x.device).view(-1, 1)
+                j_abs = torch.arange(i_end, device=x.device).view(1, -1)
+                causal_mask = (j_abs <= i_abs).to(dtype=A_chunk.dtype)
+                A_chunk = A_chunk * causal_mask.unsqueeze(0).unsqueeze(0)
 
-        row_sums = A.sum(dim=-1, keepdim=True).clamp(min=1e-4)
-        A = A / row_sums
-        A = A.to(orig_dtype)
+                if attention_mask is not None:
+                    pad_mask = attention_mask[:, None, None, :i_end].to(dtype=A_chunk.dtype)
+                    A_chunk = A_chunk * pad_mask
 
-        v1_heads = v1.view(B, seq_len, self.num_heads, self.head_dim)
-        v1_token_mixed = torch.einsum('b h i j, b j h d -> b i h d', A, v1_heads)
-        v1_token_mixed = v1_token_mixed.reshape(B, seq_len, C)
-        v1_token_mixed = self.dropout(v1_token_mixed)
+                row_sums = A_chunk.sum(dim=-1, keepdim=True).clamp(min=1e-4)
+                A_chunk = A_chunk / row_sums
+
+                v1_chunk = torch.einsum('b h i j, b j h d -> b i h d', A_chunk, v1_past)
+                out_chunks.append(v1_chunk.to(orig_dtype))
+            v1_token_mixed = torch.cat(out_chunks, dim=1).reshape(B, seq_len, C)
+            v1_token_mixed = self.dropout(v1_token_mixed)
+        else:
+            A = torch.einsum('b i h m, b j h m -> b h i j', Q_rot, K_rot)
+            A = A / math.sqrt(self.num_modes * 2)
+
+            causal_mask = torch.tril(torch.ones(seq_len, seq_len, device=x.device, dtype=A.dtype))
+            A = A * causal_mask.unsqueeze(0).unsqueeze(0)
+
+            if attention_mask is not None:
+                pad_mask = attention_mask[:, None, None, :].to(dtype=A.dtype)
+                A = A * pad_mask
+
+            row_sums = A.sum(dim=-1, keepdim=True).clamp(min=1e-4)
+            A = A / row_sums
+            A = A.to(orig_dtype)
+
+            v1_heads = v1.view(B, seq_len, self.num_heads, self.head_dim)
+            v1_token_mixed = torch.einsum('b h i j, b j h d -> b i h d', A, v1_heads)
+            v1_token_mixed = v1_token_mixed.reshape(B, seq_len, C)
+            v1_token_mixed = self.dropout(v1_token_mixed)
 
         v3 = v1_token_mixed * v2
         return self.norm_out(self.out_proj(v3)) + x
@@ -212,16 +242,41 @@ class SoftmaxFourierMixer(nn.Module):
         # when calling F.scaled_dot_product_attention on certain shapes or when
         # attn_mask and is_causal are combined. We use explicit math attention
         # on MPS (or fallback if SDPA fails) to guarantee stability across all PyTorch versions.
-        if x.device.type == "mps":
+        if x.device.type == "mps" or seq_len > 512:
             scale = 1.0 / math.sqrt(Q_b.size(-1))
-            scores = torch.matmul(Q_b, K_b.transpose(-2, -1)) * scale
-            causal_mask = torch.tril(torch.ones(seq_len, seq_len, device=x.device, dtype=torch.bool))
-            scores = scores.masked_fill(~causal_mask.unsqueeze(0).unsqueeze(0), float("-inf"))
-            if attention_mask is not None:
-                pad_mask = attention_mask[:, None, None, :].to(dtype=torch.bool)
-                scores = scores.masked_fill(~pad_mask, float("-inf"))
-            attn_weights = F.softmax(scores, dim=-1)
-            v1_token_mixed = torch.matmul(attn_weights, V_b)
+            if seq_len > 256:
+                out_chunks = []
+                chunk_size = 256 if seq_len > 1024 else 512
+                for i_start in range(0, seq_len, chunk_size):
+                    i_end = min(i_start + chunk_size, seq_len)
+                    Q_chunk = Q_b[:, :, i_start:i_end, :]         # [B, H, C, 2M]
+                    K_past = K_b[:, :, :i_end, :]                 # [B, H, 2M, j_max]
+                    V_past = V_b[:, :, :i_end, :]                 # [B, H, j_max, D]
+
+                    scores_chunk = torch.matmul(Q_chunk, K_past.transpose(-2, -1)) * scale
+
+                    i_abs = torch.arange(i_start, i_end, device=x.device).view(-1, 1)
+                    j_abs = torch.arange(i_end, device=x.device).view(1, -1)
+                    causal_mask = (j_abs <= i_abs)
+                    scores_chunk = scores_chunk.masked_fill(~causal_mask.unsqueeze(0).unsqueeze(0), float("-inf"))
+
+                    if attention_mask is not None:
+                        pad_mask = attention_mask[:, None, None, :i_end].to(dtype=torch.bool)
+                        scores_chunk = scores_chunk.masked_fill(~pad_mask, float("-inf"))
+
+                    attn_weights = F.softmax(scores_chunk, dim=-1)
+                    out_chunk = torch.matmul(attn_weights, V_past)  # [B, H, C, D]
+                    out_chunks.append(out_chunk)
+                v1_token_mixed = torch.cat(out_chunks, dim=2)
+            else:
+                scores = torch.matmul(Q_b, K_b.transpose(-2, -1)) * scale
+                causal_mask = torch.tril(torch.ones(seq_len, seq_len, device=x.device, dtype=torch.bool))
+                scores = scores.masked_fill(~causal_mask.unsqueeze(0).unsqueeze(0), float("-inf"))
+                if attention_mask is not None:
+                    pad_mask = attention_mask[:, None, None, :].to(dtype=torch.bool)
+                    scores = scores.masked_fill(~pad_mask, float("-inf"))
+                attn_weights = F.softmax(scores, dim=-1)
+                v1_token_mixed = torch.matmul(attn_weights, V_b)
         else:
             attn_mask = None
             if attention_mask is not None:

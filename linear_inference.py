@@ -234,7 +234,14 @@ class CachedHybridFourierEngine:
                 # Z accumulator: sum over sequence dimension
                 Z_prev = K_rot.sum(dim=1).float().detach()          # [B, H, 2M]
                 # S accumulator: sum of outer products K_rot_j^T @ v1_heads_j
-                S_prev = torch.einsum('b j h m, b j h d -> b h m d', K_rot.float(), v1_heads.float()).detach()
+                if P > 1024:
+                    S_prev = torch.zeros((B, m.num_heads, 2 * m.num_modes, m.head_dim), device=input_ids.device, dtype=torch.float32)
+                    for j_start in range(0, P, 1024):
+                        j_end = min(j_start + 1024, P)
+                        S_prev += torch.einsum('b j h m, b j h d -> b h m d', K_rot[:, j_start:j_end].float(), v1_heads[:, j_start:j_end].float())
+                else:
+                    S_prev = torch.einsum('b j h m, b j h d -> b h m d', K_rot.float(), v1_heads.float())
+                S_prev = S_prev.detach()
                 past_key_values.append(("linear", S_prev, Z_prev))
 
             # Run full layer forward for prompt tokens to feed into next layer
@@ -518,7 +525,7 @@ def interactive_loop(engine: CachedHybridFourierEngine, tokenizer: any, device: 
     print("╔═════════════════════════════════════════════════════════════════════════╗")
     print("║      HybridFourierLM – Interactive Inference (`linear_inference.py`)    ║")
     print("║  Powered by O(1) Recurrent Linear Attention & Softmax KV Caching        ║")
-    print("║  Commands:  /clear  /config  /quit                                      ║")
+    print("║  Commands:  /paste (multi-line)   /file <path>   /clear   /quit         ║")
     print("╚═════════════════════════════════════════════════════════════════════════╝\n")
 
     gen_params = dict(
@@ -549,6 +556,34 @@ def interactive_loop(engine: CachedHybridFourierEngine, tokenizer: any, device: 
         if prompt.lower() == "/config":
             print(json.dumps(gen_params, indent=2, default=str))
             continue
+        if prompt.lower().startswith("/file "):
+            filepath = prompt[6:].strip().strip("'\"")
+            try:
+                with open(filepath, "r", encoding="utf-8") as f:
+                    prompt = f.read().strip()
+                print(f"\033[2m[Loaded {len(prompt)} characters from '{filepath}']\033[0m")
+            except Exception as e:
+                print(f"\033[1;31m[Error loading file: {e}]\033[0m")
+                continue
+        elif prompt.lower() in ("/paste", "/multiline", "/p"):
+            print("\033[1;33m[Multi-line Paste Mode active: paste your long prompt below. Type '/end' on a new line when finished]\033[0m")
+            lines = []
+            while True:
+                try:
+                    line = input()
+                    if line.strip().lower() in ("/end", '"""', "'''"):
+                        break
+                    lines.append(line)
+                except (EOFError, KeyboardInterrupt):
+                    break
+            prompt = "\n".join(lines).strip()
+            if not prompt:
+                continue
+            print(f"\033[2m[Read {len(prompt)} characters across {len(lines)} lines]\033[0m")
+
+        prompt_tokens = len(tokenizer.encode(prompt))
+        if prompt_tokens > 100:
+            print(f"\033[2m[Prefilling {prompt_tokens} prompt tokens into O(1) Linear + KV Cache...]\033[0m")
 
         t0 = time.perf_counter()
         output = generate_cached(engine, tokenizer, prompt, device, **gen_params)
