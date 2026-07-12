@@ -1,0 +1,39 @@
+# Bytecode and Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Environments
+venv/
+.venv/
+env/
+.env
+.env.*
+
+# Model checkpoints and large binaries
+*.pt
+*.pth
+*.bin
+*.safetensors
+*.gguf
+*.onnx
+checkpoints/
+models/
+outputs/
+
+# Logs and benchmarks
+*.log
+# Note: Uncomment below if you want to ignore benchmark results/dumps
+# benchmark_results.json
+
+# IDE and OS
+.DS_Store
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+*.json
