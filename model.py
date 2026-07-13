@@ -22,6 +22,14 @@ from transformers import (
 from transformers.modeling_outputs import CausalLMOutput
 
 
+# Global default tokenizer ID for identical pre-training / fine-tuning vocabulary alignment
+GLOBAL_TOKENIZER_ID = "mistralai/Mistral-7B-v0.3"
+
+# Prevent protobuf/sentencepiece version conflicts when AutoTokenizer loads Mistral/Llama tokenizers on macOS
+import os
+os.environ.setdefault("PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION", "python")
+
+
 # ──────────────────────────────────────────────────────────────────────
 # Config
 # ──────────────────────────────────────────────────────────────────────
@@ -150,13 +158,16 @@ class LinearFourierMixer(nn.Module):
                     pad_mask = attention_mask[:, None, None, :i_end].to(dtype=A_chunk.dtype)
                     A_chunk = A_chunk * pad_mask
 
-                row_sums = A_chunk.sum(dim=-1, keepdim=True).clamp(min=1e-4)
-                A_chunk = A_chunk / row_sums
+                row_denom = torch.abs(A_chunk.sum(dim=-1, keepdim=True)) + 1.0
+                A_chunk = A_chunk / row_denom
 
                 v1_chunk = torch.einsum('b h i j, b j h d -> b i h d', A_chunk, v1_past)
                 out_chunks.append(v1_chunk.to(orig_dtype))
             v1_token_mixed = torch.cat(out_chunks, dim=1).reshape(B, seq_len, C)
             v1_token_mixed = self.dropout(v1_token_mixed)
+            if attention_mask is not None:
+                v1_token_mixed = torch.nan_to_num(v1_token_mixed, nan=0.0, posinf=0.0, neginf=0.0)
+                v1_token_mixed = v1_token_mixed * attention_mask.unsqueeze(-1).to(dtype=v1_token_mixed.dtype)
         else:
             A = torch.einsum('b i h m, b j h m -> b h i j', Q_rot, K_rot)
             A = A / math.sqrt(self.num_modes * 2)
@@ -168,14 +179,17 @@ class LinearFourierMixer(nn.Module):
                 pad_mask = attention_mask[:, None, None, :].to(dtype=A.dtype)
                 A = A * pad_mask
 
-            row_sums = A.sum(dim=-1, keepdim=True).clamp(min=1e-4)
-            A = A / row_sums
+            row_denom = torch.abs(A.sum(dim=-1, keepdim=True)) + 1.0
+            A = A / row_denom
             A = A.to(orig_dtype)
 
             v1_heads = v1.view(B, seq_len, self.num_heads, self.head_dim)
             v1_token_mixed = torch.einsum('b h i j, b j h d -> b i h d', A, v1_heads)
             v1_token_mixed = v1_token_mixed.reshape(B, seq_len, C)
             v1_token_mixed = self.dropout(v1_token_mixed)
+            if attention_mask is not None:
+                v1_token_mixed = torch.nan_to_num(v1_token_mixed, nan=0.0, posinf=0.0, neginf=0.0)
+                v1_token_mixed = v1_token_mixed * attention_mask.unsqueeze(-1).to(dtype=v1_token_mixed.dtype)
 
         v3 = v1_token_mixed * v2
         return self.norm_out(self.out_proj(v3)) + x
@@ -302,6 +316,9 @@ class SoftmaxFourierMixer(nn.Module):
 
         v1_token_mixed = v1_token_mixed.transpose(1, 2).reshape(B, seq_len, C)
         v1_token_mixed = self.dropout(v1_token_mixed)
+        if attention_mask is not None:
+            v1_token_mixed = torch.nan_to_num(v1_token_mixed, nan=0.0, posinf=0.0, neginf=0.0)
+            v1_token_mixed = v1_token_mixed * attention_mask.unsqueeze(-1).to(dtype=v1_token_mixed.dtype)
 
         v3 = v1_token_mixed * v2
         return self.norm_out(self.out_proj(v3)) + x

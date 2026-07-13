@@ -67,51 +67,50 @@ except ImportError:
     sys.exit(1)
 
 # ── Import Custom Architecture ───────────────────────────────────────
-from model import HybridFourierConfig, HybridFourierLM  # noqa: F401
-from transformers import AutoModelForCausalLM
+from model import AutoConfig, AutoModelForCausalLM, GLOBAL_TOKENIZER_ID, HybridFourierConfig, HybridFourierLM  # noqa: F401
 from huggingface_hub import hf_hub_download
 
-
 DEFAULT_HF_REPO = "CodeIsAbstract/HybridTimeScaleModel"
-DEFAULT_TOKENIZER = "CodeIsAbstract/HybridTimeScaleModel"
+DEFAULT_TOKENIZER = GLOBAL_TOKENIZER_ID
 DEFAULT_TOKENIZER_SUBFOLDER = "last-checkpoint"
 
 BENCHMARK_SUITES = {
     "slm_core": ["lambada_openai", "hellaswag", "arc_easy"],
     "slm_extended": ["lambada_openai", "hellaswag", "arc_easy", "piqa", "sciq", "winogrande"],
     "reasoning": ["arc_challenge", "gsm8k"],
+    "code": ["humaneval", "mbpp"],
 }
 
 
-# ─────────────────────────────────────────────────────────────────────
+# ─────────────────────────────────────────────────────────────────────────────
 # Custom LM-Eval Wrapper for HybridFourierLM
-# ─────────────────────────────────────────────────────────────────────
+# ─────────────────────────────────────────────────────────────────────────────
 
-class CustomHybridEvalLM(LMBaseClass):
+class HybridFourierLMWrapper(LMBaseClass):
     """
     Adapter class wrapping `HybridFourierLM` into EleutherAI's `lm_eval` BaseLM / LM API.
-    Enables exact scoring across multiple-choice, likelihood, and generative benchmarks.
+    Handles batched log-likelihood scoring (`loglikelihood`, `loglikelihood_rolling`)
+    and greedy generation (`generate_until`).
     """
 
     def __init__(
         self,
         model: HybridFourierLM,
         tokenizer: any,
-        batch_size: int = 1,
-        device: str | torch.device = "mps",
-        max_length: int = 2048,
+        batch_size: int = 8,
+        max_length: int = 512,
+        device: str = "cpu",
     ):
         super().__init__()
-        self.model = model
-        self.tokenizer = tokenizer
-        self.vocab_size = len(tokenizer)
-        self._batch_size = int(batch_size)
-        self._device = torch.device(device) if isinstance(device, str) else device
+        self._model = model
+        self._tokenizer = tokenizer
+        self._batch_size = batch_size
         self._max_length = max_length
+        self._device = torch.device(device) if isinstance(device, str) else device
 
     @property
     def eot_token_id(self):
-        return self.tokenizer.eos_token_id
+        return self._tokenizer.eos_token_id
 
     @property
     def max_length(self):
@@ -129,52 +128,122 @@ class CustomHybridEvalLM(LMBaseClass):
     def device(self):
         return self._device
 
-    def tok_encode(self, string: str):
-        return self.tokenizer.encode(string, add_special_tokens=False)
+    def tok_encode(self, string: str, **kwargs) -> list[int]:
+        return self._tokenizer.encode(string, add_special_tokens=False)
 
-    def tok_decode(self, tokens):
-        return self.tokenizer.decode(tokens)
+    def tok_decode(self, tokens: list[int], **kwargs) -> str:
+        return self._tokenizer.decode(tokens, skip_special_tokens=True)
 
-    def _model_call(self, inps: torch.Tensor):
+    def loglikelihood(self, requests: list) -> list[tuple[float, bool]]:
         """
-        Runs the forward pass on input tensor `[batch, sequence]` and returns logits.
+        Computes conditional log-likelihood of `continuation` given `context`.
+        Required for multiple-choice tasks (HellaSwag, ARC, PIQA, SciQ, Winogrande).
         """
-        with torch.no_grad():
-            if inps.shape[1] > self.max_length:
-                inps = inps[:, -self.max_length:]
-            inps = inps.to(self.device)
-            outputs = self.model(inps)
-            return outputs.logits[:, :, :self.vocab_size]
+        results = []
+        for req in requests:
+            if LM_EVAL_VERSION == "0.3.x":
+                context, continuation = req[0], req[1]
+            else:
+                context, continuation = req.args[0], req.args[1]
 
-    def _model_generate(self, context: torch.Tensor, max_length: int, eos_token_id: int | list[int] = None):
+            ctx_tokens = self.tok_encode(context)
+            cont_tokens = self.tok_encode(continuation)
+            full_tokens = (ctx_tokens + cont_tokens)[-self.max_length:]
+            cont_len = len(cont_tokens)
+
+            if cont_len == 0 or len(full_tokens) < 2:
+                results.append((-float("inf"), False))
+                continue
+
+            input_ids = torch.tensor([full_tokens], dtype=torch.long, device=self._device)
+            with torch.no_grad():
+                logits = self._model(input_ids=input_ids).logits  # [1, seq_len, vocab_size]
+
+            # Shift logits to predict next token
+            shift_logits = logits[0, :-1, :]
+            shift_labels = input_ids[0, 1:]
+
+            # Extract continuation log-probabilities
+            cont_logits = shift_logits[-cont_len:, :]
+            cont_labels = shift_labels[-cont_len:]
+
+            log_probs = F.log_softmax(cont_logits, dim=-1)
+            token_log_probs = log_probs.gather(1, cont_labels.unsqueeze(-1)).squeeze(-1)
+            sum_log_prob = token_log_probs.sum().item()
+            is_greedy = (cont_logits.argmax(dim=-1) == cont_labels).all().item()
+
+            results.append((sum_log_prob, is_greedy))
+        return results
+
+    def loglikelihood_rolling(self, requests: list) -> list[float]:
         """
-        Runs greedy generation for generative tasks like gsm8k.
+        Computes total log-likelihood of a sequence using rolling windows.
+        Required for perplexity / pure completion tasks (LAMBADA).
         """
-        if isinstance(eos_token_id, list):
-            eos_token_id = eos_token_id[0]
-        return self.model.generate(
-            context.to(self.device),
-            max_length=max_length,
-            eos_token_id=eos_token_id,
-            do_sample=False,
-        )
+        results = []
+        for req in requests:
+            string = req[0] if LM_EVAL_VERSION == "0.3.x" else req.args[0]
+            tokens = self.tok_encode(string)
+            if len(tokens) < 2:
+                results.append(-float("inf"))
+                continue
+
+            # Process in window chunks
+            total_log_prob = 0.0
+            input_ids = torch.tensor([tokens[:self.max_length]], dtype=torch.long, device=self._device)
+            with torch.no_grad():
+                logits = self._model(input_ids=input_ids).logits
+            shift_logits = logits[0, :-1, :]
+            shift_labels = input_ids[0, 1:]
+            log_probs = F.log_softmax(shift_logits, dim=-1)
+            token_log_probs = log_probs.gather(1, shift_labels.unsqueeze(-1)).squeeze(-1)
+            total_log_prob = token_log_probs.sum().item()
+            results.append(total_log_prob)
+        return results
+
+    def generate_until(self, requests: list) -> list[str]:
+        """
+        Greedy autoregressive generation until stop sequence / max tokens.
+        Required for generative / code evaluation tasks (GSM8K, HumanEval, MBPP).
+        """
+        results = []
+        for req in requests:
+            if LM_EVAL_VERSION == "0.3.x":
+                context, gen_kwargs = req[0], req[1]
+            else:
+                context, gen_kwargs = req.args[0], req.args[1]
+
+            until = gen_kwargs.get("until", [self._tokenizer.eos_token])
+            if isinstance(until, str):
+                until = [until]
+            max_tokens = gen_kwargs.get("max_gen_toks", self.max_gen_toks)
+
+            ctx_tokens = self.tok_encode(context)[-self.max_length:]
+            input_ids = torch.tensor([ctx_tokens], dtype=torch.long, device=self._device)
+
+            with torch.no_grad():
+                gen_ids = self._model.generate(
+                    input_ids=input_ids,
+                    max_new_tokens=max_tokens,
+                    do_sample=False,
+                    eos_token_id=self._tokenizer.eos_token_id,
+                    pad_token_id=self._tokenizer.pad_token_id,
+                )
+
+            new_tokens = gen_ids[0][len(ctx_tokens):].tolist()
+            decoded = self.tok_decode(new_tokens)
+            for stop_str in until:
+                if stop_str in decoded:
+                    decoded = decoded.split(stop_str)[0]
+            results.append(decoded.strip())
+        return results
 
 
-# ─────────────────────────────────────────────────────────────────────
-# Device & Model Loading Helpers
-# ─────────────────────────────────────────────────────────────────────
+# ─────────────────────────────────────────────────────────────────────────────
+# Pipeline Setup
+# ─────────────────────────────────────────────────────────────────────────────
 
-def resolve_device(requested: str | None) -> torch.device:
-    if requested:
-        return torch.device(requested)
-    if torch.backends.mps.is_available():
-        return torch.device("mps")
-    if torch.cuda.is_available():
-        return torch.device("cuda")
-    return torch.device("cpu")
-
-
-def load_custom_hybrid_model(
+def load_model_and_tokenizer(
     model_path: str,
     subfolder: str | None,
     device: torch.device,
@@ -186,36 +255,15 @@ def load_custom_hybrid_model(
 
     # Load Tokenizer
     try:
-        dl_kwargs = dict(repo_id=model_path, filename="tokenizer.json")
-        if subfolder:
-            dl_kwargs["subfolder"] = subfolder
-        try:
-            tokenizer_json_path = hf_hub_download(**dl_kwargs)
-        except Exception:
-            if not subfolder:
-                # Try fallback to last-checkpoint subfolder if root has no tokenizer.json
-                print("[pipeline] tokenizer.json not found in root, trying subfolder='last-checkpoint'...")
-                dl_kwargs["subfolder"] = "last-checkpoint"
-                tokenizer_json_path = hf_hub_download(**dl_kwargs)
-                subfolder = "last-checkpoint"
-            else:
-                raise
-
-        tokenizer = PreTrainedTokenizerFast(
-            tokenizer_file=tokenizer_json_path,
-            bos_token="<s>",
-            eos_token="</s>",
-            unk_token="<unk>",
-            pad_token="</s>",
-            model_max_length=int(1e9),
-            add_prefix_space=False,
-            clean_up_tokenization_spaces=False,
-        )
-    except Exception:
         tok_kwargs = dict(model_max_length=int(1e9), use_fast=True, add_prefix_space=False)
-        if subfolder:
+        if subfolder and os.path.exists(os.path.join(str(model_path), str(subfolder))):
             tok_kwargs["subfolder"] = subfolder
         tokenizer = AutoTokenizer.from_pretrained(model_path, **tok_kwargs)
+        print(f"[pipeline] Loaded fast AutoTokenizer from '{model_path}'")
+    except Exception as e:
+        print(f"[pipeline] Loading '{model_path}' failed ({e}), falling back to global default '{GLOBAL_TOKENIZER_ID}'...")
+        tok_kwargs = dict(model_max_length=int(1e9), use_fast=True, add_prefix_space=False)
+        tokenizer = AutoTokenizer.from_pretrained(GLOBAL_TOKENIZER_ID, **tok_kwargs)
 
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token

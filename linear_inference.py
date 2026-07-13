@@ -40,8 +40,7 @@ from huggingface_hub import hf_hub_download
 from transformers import AutoTokenizer, PreTrainedTokenizerFast
 
 # ── Import custom model classes without modifying model.py ──────────
-from model import HybridFourierConfig, HybridFourierLM  # noqa: F401
-from transformers import AutoConfig, AutoModelForCausalLM
+from model import AutoConfig, AutoModelForCausalLM, GLOBAL_TOKENIZER_ID, HybridFourierConfig, HybridFourierLM  # noqa: F401
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -49,7 +48,7 @@ from transformers import AutoConfig, AutoModelForCausalLM
 # ──────────────────────────────────────────────────────────────────────
 
 DEFAULT_HF_REPO = "CodeIsAbstract/HybridTimeScaleModel"
-DEFAULT_TOKENIZER = "CodeIsAbstract/HybridTimeScaleModel"
+DEFAULT_TOKENIZER = GLOBAL_TOKENIZER_ID
 DEFAULT_TOKENIZER_SUBFOLDER = "last-checkpoint"
 
 
@@ -129,28 +128,16 @@ def load_model_and_tokenizer(
     print(f"[tokenizer] Loading from {tok_label} ...")
 
     try:
-        dl_kwargs = dict(repo_id=tokenizer_name, filename="tokenizer.json")
-        if tokenizer_subfolder:
-            dl_kwargs["subfolder"] = tokenizer_subfolder
-
-        tokenizer_json_path = hf_hub_download(**dl_kwargs)
-        tokenizer = PreTrainedTokenizerFast(
-            tokenizer_file=tokenizer_json_path,
-            bos_token="<s>",
-            eos_token="</s>",
-            unk_token="<unk>",
-            pad_token="</s>",
-            model_max_length=int(1e9),
-            add_prefix_space=False,
-            clean_up_tokenization_spaces=False,
-        )
-        print(f"[tokenizer] Loaded fast tokenizer from {tokenizer_json_path}")
-    except Exception as e:
-        print(f"[tokenizer] Fast-tokenizer download failed ({e}), falling back to AutoTokenizer...")
+        import os
         tok_kwargs = dict(model_max_length=int(1e9), use_fast=True, add_prefix_space=False)
-        if tokenizer_subfolder:
+        if tokenizer_subfolder and os.path.exists(os.path.join(str(tokenizer_name), str(tokenizer_subfolder))):
             tok_kwargs["subfolder"] = tokenizer_subfolder
         tokenizer = AutoTokenizer.from_pretrained(tokenizer_name, **tok_kwargs)
+        print(f"[tokenizer] Loaded fast AutoTokenizer from {tokenizer_name}")
+    except Exception as e:
+        print(f"[tokenizer] Loading '{tokenizer_name}' failed ({e}), falling back to global default '{GLOBAL_TOKENIZER_ID}'...")
+        tok_kwargs = dict(model_max_length=int(1e9), use_fast=True, add_prefix_space=False)
+        tokenizer = AutoTokenizer.from_pretrained(GLOBAL_TOKENIZER_ID, **tok_kwargs)
 
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
