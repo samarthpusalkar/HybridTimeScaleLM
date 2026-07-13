@@ -40,3 +40,5 @@ outputs/
 *.csv
 *.png
 *.txt
+test_input/
+results/

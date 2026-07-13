@@ -86,7 +86,7 @@ BENCHMARK_SUITES = {
 # Custom LM-Eval Wrapper for HybridFourierLM
 # ─────────────────────────────────────────────────────────────────────────────
 
-class HybridFourierLMWrapper(LMBaseClass):
+class CustomHybridEvalLM(LMBaseClass):
     """
     Adapter class wrapping `HybridFourierLM` into EleutherAI's `lm_eval` BaseLM / LM API.
     Handles batched log-likelihood scoring (`loglikelihood`, `loglikelihood_rolling`)
@@ -243,7 +243,17 @@ class HybridFourierLMWrapper(LMBaseClass):
 # Pipeline Setup
 # ─────────────────────────────────────────────────────────────────────────────
 
-def load_model_and_tokenizer(
+def resolve_device(requested: str | None) -> torch.device:
+    if requested:
+        return torch.device(requested)
+    if torch.backends.mps.is_available():
+        return torch.device("mps")
+    if torch.cuda.is_available():
+        return torch.device("cuda")
+    return torch.device("cpu")
+
+
+def load_custom_hybrid_model(
     model_path: str,
     subfolder: str | None,
     device: torch.device,
@@ -291,6 +301,10 @@ def load_model_and_tokenizer(
     print(f"[pipeline] Loaded {param_count/1e6:.1f}M parameters in {elapsed:.2f}s.\n")
     return model, tokenizer
 
+# Backward compatibility alias
+load_model_and_tokenizer = load_custom_hybrid_model
+HybridFourierLMWrapper = CustomHybridEvalLM
+
 
 # ─────────────────────────────────────────────────────────────────────
 # Main Pipeline Runner
@@ -314,7 +328,7 @@ def main():
     parser.add_argument("--limit", "-l", type=int, default=None, help="Limit number of items per task for quick sanity testing (e.g. --limit 10)")
     parser.add_argument("--num_fewshot", type=int, default=0, help="Number of few-shot examples (default: 0 for 0-shot SLM evaluation)")
     parser.add_argument("--device", type=str, default=None, help="Device ('mps', 'cuda', 'cpu')")
-    parser.add_argument("--output_json", type=str, default="benchmark_results.json", help="Path to save JSON benchmark report (default: benchmark_results.json)")
+    parser.add_argument("--output_json", type=str, default="./results/benchmark_results.json", help="Path to save JSON benchmark report (default: benchmark_results.json)")
 
     args = parser.parse_args()
 
@@ -375,6 +389,7 @@ def main():
 
     # Save complete JSON report
     out_path = Path(args.output_json)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(results, f, indent=2, default=str)
     print(f"[pipeline] Full evaluation metrics saved to -> {out_path.absolute()}")
