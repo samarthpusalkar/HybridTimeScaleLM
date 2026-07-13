@@ -266,11 +266,12 @@ class InstructionChatDataset(Dataset):
                 {"role": "user", "content": prompt.strip()},
             ]
 
-            input_ids = tokenizer.apply_chat_template(
+            full_encoded = tokenizer.apply_chat_template(
                 messages_full,
                 tokenize=True,
                 truncation=True,
                 max_length=max_length,
+                return_dict=True,
             )
             encoded_prompt_ids = tokenizer.apply_chat_template(
                 messages_prompt,
@@ -280,16 +281,21 @@ class InstructionChatDataset(Dataset):
                 max_length=max_length,
             )
 
-            prompt_len = len(encoded_prompt_ids)
+            input_ids = full_encoded["input_ids"]
+            attention_mask = full_encoded["attention_mask"]
 
-            # Create target labels: mask out all tokens up to [/INST] with -100
+            # Exact divergence matching to prevent BPE space/prefix merging from masking out the first response word
+            idx = 0
+            while idx < len(encoded_prompt_ids) and idx < len(input_ids) and input_ids[idx] == encoded_prompt_ids[idx]:
+                idx += 1
+
             labels = list(input_ids)
-            for i in range(min(prompt_len, len(labels))):
+            for i in range(idx):
                 labels[i] = -100
 
             self.samples.append({
                 "input_ids": input_ids,
-                "attention_mask": encoded_full["attention_mask"],
+                "attention_mask": attention_mask,
                 "labels": labels,
             })
 

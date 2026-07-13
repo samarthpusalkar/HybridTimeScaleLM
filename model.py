@@ -256,7 +256,8 @@ class SoftmaxFourierMixer(nn.Module):
         # when calling F.scaled_dot_product_attention on certain shapes or when
         # attn_mask and is_causal are combined. We use explicit math attention
         # on MPS (or fallback if SDPA fails) to guarantee stability across all PyTorch versions.
-        if x.device.type == "mps" or seq_len > 512:
+        # On CUDA (H100/A100), we always route to native F.scaled_dot_product_attention (FlashAttention-2/Mem-Efficient SDPA).
+        if x.device.type == "mps" or (seq_len > 512 and x.device.type != "cuda"):
             scale = 1.0 / math.sqrt(Q_b.size(-1))
             if seq_len > 256:
                 out_chunks = []
