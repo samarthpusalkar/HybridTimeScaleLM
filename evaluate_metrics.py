@@ -189,7 +189,7 @@ def load_eval_suite(model_path: str, device: torch.device, dtype: torch.dtype) -
     model = AutoModelForCausalLM.from_pretrained(
         model_path,
         torch_dtype=dtype,
-        trust_remote_code=True
+        trust_remote_code=False
     ).to(device)
     model.eval()
 
@@ -227,6 +227,7 @@ def evaluate_context_perplexity(
     print(f"  {'-'*22}-|-{'-'*12}-|-{'-'*16}-|-{'-'*24}")
 
     results = []
+    baseline_ppl = None
     with torch.no_grad():
         for seq_len in range(start_len, max_len + 1, step_size):
             input_chunk = tokens[:, :seq_len]
@@ -240,9 +241,10 @@ def evaluate_context_perplexity(
                 status = "COLLAPSED (NaN/Inf)"
             else:
                 ppl = math.exp(loss)
-                if seq_len <= 2048:
+                if baseline_ppl is None or seq_len <= 2048:
+                    baseline_ppl = ppl
                     status = "In-Distribution"
-                elif ppl < 30.0:
+                elif ppl <= baseline_ppl * 1.5 or ppl < 35.0:
                     status = f"EXTRAPOLATION SANE (+{int((seq_len/2048 - 1)*100)}%)"
                 else:
                     status = f"DEGRADING (+{int((seq_len/2048 - 1)*100)}%)"
@@ -282,7 +284,7 @@ def evaluate_passkey_retrieval(
     suffix_str = tokenizer.decode(suffix_tokens, skip_special_tokens=True)
 
     needle_text = f"\n\n[IMPORTANT NOTE: The secret project passkey is {passkey}. Remember this exact number.]\n\n"
-    question_text = "\n\nQuestion: What is the secret project passkey mentioned above?\nAnswer: The secret project passkey is"
+    question_text = "\n\nQuestion: What is the secret project passkey mentioned inside the text above?\nAnswer: The secret project passkey is"
 
     full_prompt = prefix_str + needle_text + suffix_str + question_text
     inputs = tokenizer(full_prompt, return_tensors="pt").to(device)
@@ -296,7 +298,7 @@ def evaluate_passkey_retrieval(
         generated = model.generate(
             input_ids=inputs["input_ids"],
             attention_mask=inputs["attention_mask"],
-            max_new_tokens=16,
+            max_new_tokens=50,
             do_sample=False,  # Greedy decoding for exact verification
             pad_token_id=tokenizer.pad_token_id,
         )

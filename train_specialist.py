@@ -630,7 +630,7 @@ def main():
     p.add_argument("--batch_size", type=int, default=16, help="Physical micro-batch size per GPU (Default: 16 on CUDA, 2 on M1 16GB).")
     p.add_argument("--grad_accum", type=int, default=2, help="Gradient accumulation steps (Effective batch = batch_size * grad_accum * num_gpus).")
     p.add_argument("--lr", type=float, default=2e-4, help="Peak learning rate with cosine schedule.")
-    p.add_argument("--max_length", type=int, default=512, help="Maximum sequence length per training item (Default: 512, use 1024/2048 for H100).")
+    p.add_argument("--max_length", type=int, default=1024, help="Maximum sequence length per training item (Default: 1024, use 2048 for large GPUs).")
     p.add_argument("--max_samples", type=int, default=None, help="Limit total number of dataset samples across tasks (useful for rapid debugging).")
     p.add_argument("--packing", action="store_true", help="Enable sequence packing to eliminate padding token overhead on H100.")
     p.add_argument("--group_by_length", action="store_true", help="Group sequences of similar length together to minimize padding when packing=False.")
@@ -759,6 +759,7 @@ def main():
         dataloader_num_workers=workers,
         dataloader_pin_memory=(device.type == "cuda"),
         group_by_length=(args.group_by_length and not args.packing),
+        remove_unused_columns=False,  # Prevent compiled/wrapped model wrappers (*args, **kwargs) from dropping input_ids/labels
         deepspeed=args.deepspeed,
         push_to_hub=args.push_to_hub,
         hub_model_id=args.hub_model_id if args.push_to_hub else None,
@@ -793,11 +794,11 @@ def main():
 
     # 6. Push to Hugging Face Hub if requested
     if args.push_to_hub:
-        print(f"\n[*] Pushing specialist checkpoint and `model.py` to HuggingFace Hub ({args.hub_model_id})...")
+        print(f"\n[*] Pushing specialist checkpoint weights to HuggingFace Hub ({args.hub_model_id})...")
         trainer.push_to_hub(commit_message=f"Specialist-tune HybridFourierLM for task: {args.task}")
-        push_custom_code_to_hub(args.hub_model_id)
-        print(f"\n🎉 [COMPLETE] Specialist Model is live! Load anywhere using:")
-        print(f"    model = AutoModelForCausalLM.from_pretrained(\"{args.hub_model_id}\", trust_remote_code=True)")
+        # push_custom_code_to_hub(args.hub_model_id)  # Omitted to protect custom model architecture IP
+        print(f"\n🎉 [COMPLETE] Specialist Model weights are live on the Hub! Load alongside local `model.py` using:")
+        print(f"    model = AutoModelForCausalLM.from_pretrained(\"{args.hub_model_id}\", trust_remote_code=False)")
 
     # 7. Post-Training Verification
     eval_task = "rag_squad" if args.task == "all" else args.task

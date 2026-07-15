@@ -29,6 +29,35 @@ GLOBAL_TOKENIZER_ID = "mistralai/Mistral-7B-v0.3"
 import os
 os.environ.setdefault("PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION", "python")
 
+# Ensure `transformers` automatically strips `_orig_mod.` prefixes left by `torch.compile` / `Trainer` wrappers across all load paths
+import transformers.modeling_utils as _mu
+
+def _clean_sd_keys(sd):
+    if isinstance(sd, dict):
+        keys = list(sd.keys())
+        for k in keys:
+            if k.startswith("_orig_mod."):
+                clean_k = k[len("_orig_mod."):]
+                sd[clean_k] = sd.pop(k)
+    return sd
+
+_orig_load_state_dict = _mu.load_state_dict
+def _patched_load_state_dict(*args, **kwargs):
+    return _clean_sd_keys(_orig_load_state_dict(*args, **kwargs))
+_mu.load_state_dict = _patched_load_state_dict
+
+if hasattr(_mu, "safe_load_file"):
+    _orig_safe_load_file = _mu.safe_load_file
+    def _patched_safe_load_file(*args, **kwargs):
+        return _clean_sd_keys(_orig_safe_load_file(*args, **kwargs))
+    _mu.safe_load_file = _patched_safe_load_file
+
+_orig_load_state_dict_into_model = _mu._load_state_dict_into_model
+def _patched_load_state_dict_into_model(model_to_load, state_dict, *args, **kwargs):
+    _clean_sd_keys(state_dict)
+    return _orig_load_state_dict_into_model(model_to_load, state_dict, *args, **kwargs)
+_mu._load_state_dict_into_model = _patched_load_state_dict_into_model
+
 
 # ──────────────────────────────────────────────────────────────────────
 # Config
@@ -379,6 +408,33 @@ class HybridFourierPreTrainedModel(PreTrainedModel):
 
 
 class HybridFourierLM(HybridFourierPreTrainedModel, GenerationMixin):
+    @classmethod
+    def from_pretrained(cls, pretrained_model_name_or_path, *model_args, **kwargs):
+        model = super().from_pretrained(pretrained_model_name_or_path, *model_args, **kwargs)
+        try:
+            from safetensors.torch import load_file as safe_load_file
+            from huggingface_hub import hf_hub_download
+            import os
+
+            state_dict = None
+            if os.path.isdir(pretrained_model_name_or_path):
+                st_path = os.path.join(pretrained_model_name_or_path, "model.safetensors")
+                if os.path.exists(st_path):
+                    state_dict = safe_load_file(st_path)
+            else:
+                try:
+                    st_path = hf_hub_download(pretrained_model_name_or_path, "model.safetensors", subfolder=kwargs.get("subfolder", None))
+                    state_dict = safe_load_file(st_path)
+                except Exception:
+                    pass
+
+            if state_dict is not None and any(k.startswith("_orig_mod.") for k in state_dict.keys()):
+                clean_sd = {k[len("_orig_mod."):] if k.startswith("_orig_mod.") else k: v for k, v in state_dict.items()}
+                model.load_state_dict(clean_sd, strict=False)
+        except Exception:
+            pass
+        return model
+
     def __init__(self, config):
         super().__init__(config)
         self.config = config
@@ -401,6 +457,27 @@ class HybridFourierLM(HybridFourierPreTrainedModel, GenerationMixin):
         self.lm_head = nn.Linear(config.latent_dim, config.vocab_size, bias=False)
 
         self.post_init()
+
+    def load_state_dict(self, state_dict, strict=True, assign=False):
+        # Strip `_orig_mod.` prefixes left behind when saving torch.compile / Trainer wrappers
+        keys = list(state_dict.keys())
+        for k in keys:
+            if k.startswith("_orig_mod."):
+                clean_k = k[len("_orig_mod."):]
+                state_dict[clean_k] = state_dict.pop(k)
+        return super().load_state_dict(state_dict, strict=strict, assign=assign)
+
+    def _load_from_state_dict(self, state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys, error_msgs):
+        # Strip `_orig_mod.` prefix left behind when saving torch.compile / Trainer wrappers
+        keys = list(state_dict.keys())
+        for k in keys:
+            if k.startswith(f"{prefix}_orig_mod."):
+                clean_k = k.replace(f"{prefix}_orig_mod.", prefix, 1)
+                state_dict[clean_k] = state_dict.pop(k)
+            elif k.startswith("_orig_mod."):
+                clean_k = k.replace("_orig_mod.", "", 1)
+                state_dict[clean_k] = state_dict.pop(k)
+        super()._load_from_state_dict(state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys, error_msgs)
 
     def get_input_embeddings(self):
         return self.embedding

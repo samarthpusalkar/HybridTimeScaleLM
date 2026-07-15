@@ -465,7 +465,7 @@ def main():
     p.add_argument("--batch_size", type=int, default=16, help="Physical micro-batch size per step (Default: 2 for M1 16GB).")
     p.add_argument("--grad_accum", type=int, default=2, help="Gradient accumulation steps (Default: 4 -> Effective batch 8).")
     p.add_argument("--lr", type=float, default=3e-4, help="Learning rate (Default: 3e-5 for full, or use 1e-4 for lora).")
-    p.add_argument("--max_length", type=int, default=512, help="Maximum sequence length (Default: 512).")
+    p.add_argument("--max_length", type=int, default=1024, help="Maximum sequence length (Default: 1024).")
     p.add_argument("--max_samples", type=int, default=None, help="Maximum number of dataset samples to load (useful for fast experimentation).")
     p.add_argument("--streaming", action="store_true", help="Stream dataset directly from HuggingFace Hub without downloading large files locally.")
     p.add_argument("--dtype", choices=["float32", "float16", "bfloat16"], default=None, help="Model dtype (Default: float32 on MPS, bfloat16/float16 on CUDA).")
@@ -567,6 +567,7 @@ def main():
         fp16=(dtype == torch.float16 and device.type != "mps"),
         bf16=(dtype == torch.bfloat16),
         use_cpu=(device.type == "cpu"),
+        remove_unused_columns=False,  # Prevent compiled/wrapped model wrappers from dropping input_ids/labels
         push_to_hub=args.push_to_hub,
         hub_model_id=args.hub_model_id if args.push_to_hub else None,
         hub_strategy="every_save",
@@ -597,11 +598,11 @@ def main():
 
     # 6. Push to Hugging Face Hub (if requested)
     if args.push_to_hub:
-        print(f"\n[*] Pushing model, tokenizer, and config to HuggingFace Hub ({args.hub_model_id})...")
+        print(f"\n[*] Pushing model weights and config to HuggingFace Hub ({args.hub_model_id})...")
         trainer.push_to_hub(commit_message="Instruct-tune HybridFourierLM for interactive chat")
-        push_custom_code_to_hub(args.hub_model_id)
-        print(f"\n🎉 [COMPLETE] Model is live! Load anywhere using:")
-        print(f"    model = AutoModelForCausalLM.from_pretrained(\"{args.hub_model_id}\", trust_remote_code=True)")
+        # push_custom_code_to_hub(args.hub_model_id)  # Omitted to protect custom model architecture IP
+        print(f"\n🎉 [COMPLETE] Model weights are live on the Hub! Load alongside local `model.py` using:")
+        print(f"    model = AutoModelForCausalLM.from_pretrained(\"{args.hub_model_id}\", trust_remote_code=False)")
 
     # 7. Run verification sample
     print("\n[*] Running post-training verification sample to test assistant behavior...")

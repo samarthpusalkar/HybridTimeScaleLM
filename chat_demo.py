@@ -32,7 +32,7 @@ from typing import Dict, List, Optional
 
 import torch
 from huggingface_hub import hf_hub_download
-from transformers import AutoTokenizer, PreTrainedTokenizerFast, StoppingCriteria, StoppingCriteriaList
+from transformers import AutoTokenizer, PreTrainedTokenizerFast, StoppingCriteria, StoppingCriteriaList, TextStreamer
 
 # Ensure PyTorch utilizes M1 MPS unified memory without premature OS limits
 os.environ["PYTORCH_MPS_HIGH_WATERMARK_RATIO"] = "0.0"
@@ -40,8 +40,8 @@ os.environ["PYTORCH_MPS_HIGH_WATERMARK_RATIO"] = "0.0"
 # Import our registered architecture from model.py
 from model import AutoConfig, AutoModelForCausalLM, GLOBAL_TOKENIZER_ID, HybridFourierConfig, HybridFourierLM  # noqa: F401
 
-DEFAULT_LOCAL_CHECKPOINT = "checkpoints/chat_tuned_model"
-DEFAULT_HUB_CHECKPOINT = "CodeIsAbstract/HybridTimeScaleModel"
+DEFAULT_LOCAL_CHECKPOINT = "checkpoints/specialist_l40s_tuned"
+DEFAULT_HUB_CHECKPOINT = "CodeIsAbstract/HybridTimeScaleModel-Specialist2-0.1B"
 DEFAULT_TOKENIZER_PATH = GLOBAL_TOKENIZER_ID
 
 
@@ -86,6 +86,50 @@ def load_robust_tokenizer(tokenizer_name: str = GLOBAL_TOKENIZER_ID, subfolder: 
     if tokenizer.chat_template is None:
         tokenizer.chat_template = MISTRAL_CHAT_TEMPLATE
     return tokenizer
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Real-Time Clean Token Streamer
+# ─────────────────────────────────────────────────────────────────────────────
+
+class RealtimeChatStreamer(TextStreamer):
+    """
+    Streams generated tokens character-by-character to stdout while intercepting
+    and stripping conversational stop strings (`</s>`, `[INST]`, `User >`) on the fly.
+    """
+    def __init__(self, tokenizer, stop_strings: Optional[List[str]] = None, **kwargs):
+        super().__init__(tokenizer, **kwargs)
+        self.stop_strings = stop_strings or ["</s>", "[INST]", "User >", "User:", "<|endoftext|>"]
+        self.buffer = ""
+        self.stopped = False
+
+    def on_finalized_text(self, text: str, stream_end: bool = False):
+        if self.stopped:
+            return
+        self.buffer += text
+        for stop_str in self.stop_strings:
+            if stop_str in self.buffer:
+                clean_chunk = self.buffer.split(stop_str)[0]
+                if clean_chunk:
+                    print(clean_chunk, end="", flush=True)
+                self.stopped = True
+                self.buffer = ""
+                return
+        # If buffer could be a partial prefix of a stop string, hold it; otherwise flush
+        is_prefix = any(stop_str.startswith(self.buffer) for stop_str in self.stop_strings)
+        if not is_prefix:
+            print(self.buffer, end="", flush=True)
+            self.buffer = ""
+
+    def end(self):
+        if not self.stopped and self.buffer:
+            for stop_str in self.stop_strings:
+                if stop_str in self.buffer:
+                    self.buffer = self.buffer.split(stop_str)[0]
+            if self.buffer.strip():
+                print(self.buffer, end="", flush=True)
+            self.buffer = ""
+        super().end()
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -145,6 +189,8 @@ def main():
     p.add_argument("--temperature", type=float, default=0.7, help="Sampling temperature (Default: 0.7).")
     p.add_argument("--top_p", type=float, default=0.9, help="Top-P nucleus sampling (Default: 0.9).")
     p.add_argument("--rep_penalty", type=float, default=1.15, help="Repetition penalty (Default: 1.15).")
+    p.add_argument("--stream", action="store_true", default=True, help="Enable real-time token streaming to stdout (Default: True).")
+    p.add_argument("--no-stream", dest="stream", action="store_false", help="Disable real-time token streaming.")
     args = p.parse_args()
 
     # Determine default model path if not passed
@@ -154,8 +200,7 @@ def main():
             print(f"[*] Detected local trained checkpoint: '{model_path}'")
         else:
             model_path = DEFAULT_HUB_CHECKPOINT
-            args.subfolder = args.subfolder or "last-checkpoint"
-            print(f"[*] No local checkpoint found. Using Hub base model: '{model_path}' ({args.subfolder})")
+            print(f"[*] No local checkpoint found. Using Specialist Hub model: '{model_path}'")
     else:
         model_path = args.model_path
 
@@ -189,7 +234,7 @@ def main():
 
     # 2. Load Model
     print(f"[*] Loading model weights from '{model_path}'...")
-    load_kwargs = dict(torch_dtype=dtype, trust_remote_code=True)
+    load_kwargs = dict(torch_dtype=dtype, trust_remote_code=False)
     if args.subfolder and not os.path.exists(model_path):
         load_kwargs["subfolder"] = args.subfolder
 
@@ -268,6 +313,8 @@ def main():
         print("Assistant > ", end="", flush=True)
         start_time = time.perf_counter()
 
+        streamer = RealtimeChatStreamer(tokenizer, skip_prompt=True, skip_special_tokens=True) if args.stream else None
+
         with torch.no_grad():
             generated = model.generate(
                 input_ids=input_ids,
@@ -280,6 +327,7 @@ def main():
                 eos_token_id=tokenizer.eos_token_id,
                 pad_token_id=tokenizer.pad_token_id,
                 stopping_criteria=StoppingCriteriaList([ChatStoppingCriteria()]),
+                streamer=streamer,
             )
 
         elapsed = time.perf_counter() - start_time
@@ -293,8 +341,9 @@ def main():
                 response_text = response_text.split(stop_str)[0]
         response_text = response_text.strip()
 
-        # Print response and performance stats
-        print(f"{response_text}")
+        # Print response if not streamed, and print performance stats
+        if not args.stream:
+            print(f"{response_text}")
         speed = len(new_tokens) / max(elapsed, 1e-4)
         print(f"\n  [⚡ Stats: {len(new_tokens)} tokens in {elapsed:.2f}s | {speed:.1f} tok/sec]\n")
 
