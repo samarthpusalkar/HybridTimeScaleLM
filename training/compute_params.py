@@ -14,6 +14,7 @@ Usage:
     python compute_params.py --model_path CodeIsAbstract/HybridTimeScaleModel
 """
 
+
 import argparse
 import sys
 from pathlib import Path
@@ -22,6 +23,8 @@ import torch
 from transformers import AutoConfig, AutoModelForCausalLM
 
 # Import custom architecture registration
+import os, sys
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 from model import HybridFourierConfig, HybridFourierLM  # noqa: F401
 
 DEFAULT_HF_REPO = "CodeIsAbstract/HybridTimeScaleModel"

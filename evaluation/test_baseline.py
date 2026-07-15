@@ -10,10 +10,13 @@ Follows the exact 5-step verification checklist:
 5. Inspect the Boundary (`skip_special_tokens=False` vs `True`)
 """
 
+
 import argparse
 import time
 import torch
 from transformers import AutoTokenizer
+import os, sys
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 from model import AutoModelForCausalLM
 from train_specialist import load_specialist_tokenizer, SPECIALIST_SYSTEM_PROMPTS
 

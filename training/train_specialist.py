@@ -53,6 +53,7 @@ Usage Examples:
     python train_specialist.py --task all --sample_run --epochs 1 --batch_size 2 --grad_accum 2
 """
 
+
 import argparse
 import json
 import math
@@ -78,6 +79,8 @@ if torch.backends.mps.is_available():
     os.environ["PYTORCH_MPS_HIGH_WATERMARK_RATIO"] = "0.0"
 
 # Import custom registered architecture from model.py
+import os, sys
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 from model import AutoConfig, AutoModelForCausalLM, GLOBAL_TOKENIZER_ID, HybridFourierConfig, HybridFourierLM  # noqa: F401
 
 DEFAULT_MODEL_PATH = "CodeIsAbstract/HybridTimeScaleModel"

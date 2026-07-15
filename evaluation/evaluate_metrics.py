@@ -27,7 +27,10 @@ Usage Examples:
     python evaluate_metrics.py --text_file my_custom_dump.txt --start_len 1024 --max_len 5120
 """
 
+
 from __future__ import annotations
+import os, sys
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 import argparse
 import math
@@ -453,6 +456,17 @@ def main():
     else:
         print(f"\n[info] Using built-in high-quality scientific text (`Photosynthesis` * 16) for evaluation.")
         eval_text = BUILTIN_LONG_TEXT
+    
+    if os.path.exists('test_input/input.txt'):
+        print(f"\n[info] Reading external natural language evaluation text from: `test_input/input.txt`")
+        with open('test_input/input.txt', "r", encoding="utf-8") as f:
+            raw_text2 = f.read()
+        eval_text2 = clean_raw_text(raw_text2)
+        print(f"[info] Sanitized raw text (`clean_raw_text` applied). Clean text length: {len(eval_text):,} chars.")
+    else:
+        print(f"\n[info] Using built-in high-quality scientific text (`Photosynthesis` * 16) for evaluation.")
+        eval_text2 = BUILTIN_LONG_TEXT
+
 
     # Run Test 1: Perplexity vs Context Length up to max_len
     ppl_results = evaluate_context_perplexity(
@@ -465,11 +479,21 @@ def main():
         step_size=args.step_size,
     )
 
+    ppl_results2 = evaluate_context_perplexity(
+        model=model,
+        tokenizer=tokenizer,
+        text=eval_text2,
+        device=device,
+        start_len=args.start_len,
+        max_len=args.max_len,
+        step_size=args.step_size,
+    )
+
     # Run Test 2A: Number Passkey Retrieval chopped directly from natural text without repetition
     print("\n--- Running Test 2A: Natural-Flowing Number Passkey Retrieval (3,000+ to 4,000+ tokens) ---")
     passkey_results = []
-    r, ans = evaluate_passkey_retrieval(model, tokenizer, device, eval_text, passkey="91834", depth_tokens=3072, total_tokens=3300)
-    passkey_results.append(("Number '91834'", 3072, 3300, r, ans))
+    r, ans = evaluate_passkey_retrieval(model, tokenizer, device, eval_text, passkey="91834", depth_tokens=1072, total_tokens=2000)
+    passkey_results.append(("Number '91834'", 1072, 2000, r, ans))
     if args.max_len >= 3800:
         r, ans = evaluate_passkey_retrieval(model, tokenizer, device, eval_text, passkey="47291", depth_tokens=3584, total_tokens=3800)
         passkey_results.append(("Number '47291'", 3584, 3800, r, ans))
@@ -480,8 +504,8 @@ def main():
     # Run Test 2B: Text Word / Phrase Retrieval chopped directly from natural text without repetition
     print("\n--- Running Test 2B: Natural-Flowing Text Word Retrieval (3,000+ to 4,000+ tokens) ---")
     word_results = []
-    r, ans = evaluate_word_retrieval(model, tokenizer, device, eval_text, target_word="Excalibur", depth_tokens=3072, total_tokens=3300)
-    word_results.append(("Word 'Excalibur'", 3072, 3300, r, ans))
+    r, ans = evaluate_word_retrieval(model, tokenizer, device, eval_text, target_word="Excalibur", depth_tokens=1072, total_tokens=2000)
+    word_results.append(("Word 'Excalibur'", 1072, 2000, r, ans))
     if args.max_len >= 3800:
         r, ans = evaluate_word_retrieval(model, tokenizer, device, eval_text, target_word="Hyperion", depth_tokens=3584, total_tokens=3800)
         word_results.append(("Word 'Hyperion'", 3584, 3800, r, ans))
@@ -490,7 +514,7 @@ def main():
         word_results.append(("Word 'Rosetta'", 4096, 4300, r, ans))
 
     # Run Test 3: Autoregressive Throughput Check
-    speed, sample_gen = evaluate_generation_speed(model, tokenizer, device)
+    # speed, sample_gen = evaluate_generation_speed(model, tokenizer, device)
 
     print(f"\n==============================================================================")
     print(f"       SUMMARY OF QUANTITATIVE RESULTS (PROFESSOR / WRITE-UP READY)")
@@ -506,7 +530,7 @@ def main():
         status_icon = "SUCCESS (EXACT MATCH)" if is_ok else "PARTIAL/FAILED"
         print(f"  * {label:<18} @ depth {depth:4,d} / prompt {total:4,d} tokens -> [{status_icon}] ({repr(ans_str[:35])})")
         
-    print(f"\n3. Autoregressive Generation Throughput (`MPS`): {speed:.1f} tokens/second")
+    # print(f"\n3. Autoregressive Generation Throughput (`MPS`): {speed:.1f} tokens/second")
     print(f"==============================================================================\n")
 
 

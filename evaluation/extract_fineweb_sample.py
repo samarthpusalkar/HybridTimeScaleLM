@@ -1,3 +1,5 @@
+
+
 #!/usr/bin/env python3
 """
 Extract FineWeb-Edu Evaluation Sample (`extract_fineweb_sample.py`)
@@ -10,6 +12,8 @@ Why? Because `HybridFourierLM` was pre-trained on FineWeb-Edu, testing sequence 
 extrapolation (+50% to +150% out-of-distribution lengths) on this exact educational
 distribution gives the cleanest, most authentic professor-grade perplexity curve!
 """
+import os, sys
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 import os
 import sys

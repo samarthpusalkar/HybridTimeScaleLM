@@ -29,6 +29,7 @@ Usage Examples:
     python train_chat.py --dataset my_chat.jsonl --mode lora --push_to_hub --hub_model_id CodeIsAbstract/HybridTimeScaleModel-Instruct-Tuned-0.1B
 """
 
+
 import argparse
 import json
 import math
@@ -53,6 +54,8 @@ from transformers import (
 os.environ["PYTORCH_MPS_HIGH_WATERMARK_RATIO"] = "0.0"
 
 # Import our custom registered architecture from model.py
+import os, sys
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 from model import AutoConfig, AutoModelForCausalLM, GLOBAL_TOKENIZER_ID, HybridFourierConfig, HybridFourierLM  # noqa: F401
 
 DEFAULT_MODEL_PATH = "CodeIsAbstract/HybridTimeScaleModel"

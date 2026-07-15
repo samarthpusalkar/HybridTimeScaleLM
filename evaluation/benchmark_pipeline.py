@@ -29,7 +29,10 @@ Usage examples:
     python benchmark_pipeline.py --tasks lambada_openai,piqa --subfolder last-checkpoint --batch_size 16
 """
 
+
 from __future__ import annotations
+import os, sys
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 import argparse
 import json

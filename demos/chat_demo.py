@@ -24,6 +24,7 @@ Usage:
     python chat_demo.py --model_path CodeIsAbstract/HybridTimeScaleModel --subfolder last-checkpoint
 """
 
+
 import argparse
 import os
 import sys
@@ -38,6 +39,8 @@ from transformers import AutoTokenizer, PreTrainedTokenizerFast, StoppingCriteri
 os.environ["PYTORCH_MPS_HIGH_WATERMARK_RATIO"] = "0.0"
 
 # Import our registered architecture from model.py
+import os, sys
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 from model import AutoConfig, AutoModelForCausalLM, GLOBAL_TOKENIZER_ID, HybridFourierConfig, HybridFourierLM  # noqa: F401
 
 DEFAULT_LOCAL_CHECKPOINT = "checkpoints/specialist_l40s_tuned"
