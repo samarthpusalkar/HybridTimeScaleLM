@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-HybridFourierLM – Linear Attention & KV Caching Inference (`linear_inference.py`)
+HybridTimeScaleLM – Linear Attention & KV Caching Inference (`linear_inference.py`)
 ===================================================================================
 Takes advantage of the HybridFourier architecture's 9 Linear Fourier layers and
 3 Softmax Fourier layers to perform fast, O(1) memory per step generation on linear
@@ -43,7 +43,7 @@ from huggingface_hub import hf_hub_download
 from transformers import AutoTokenizer, PreTrainedTokenizerFast
 
 # ── Import custom model classes without modifying model.py ──────────
-from model import AutoConfig, AutoModelForCausalLM, GLOBAL_TOKENIZER_ID, HybridFourierConfig, HybridFourierLM  # noqa: F401
+from model import AutoConfig, AutoModelForCausalLM, GLOBAL_TOKENIZER_ID, HybridTimeScaleConfig, HybridTimeScaleLM, HybridFourierConfig, HybridFourierLM  # noqa: F401
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -113,8 +113,8 @@ def load_model_and_tokenizer(
     dtype: torch.dtype,
     subfolder: str | None = None,
     tokenizer_subfolder: str | None = None,
-) -> tuple[HybridFourierLM, any]:
-    """Load HybridFourierLM and fast tokenizer cleanly."""
+) -> tuple[HybridTimeScaleLM, any]:
+    """Load HybridTimeScaleLM and fast tokenizer cleanly."""
     source = model_path or DEFAULT_HF_REPO
 
     print(f"\n{'─'*60}")
@@ -171,12 +171,12 @@ def load_model_and_tokenizer(
 
 class CachedHybridFourierEngine:
     """
-    Wraps a loaded HybridFourierLM to execute prefill and step-by-step decoding
+    Wraps a loaded HybridTimeScaleLM to execute prefill and step-by-step decoding
     using exact O(1) recurrent linear attention states (for `LinearFourierMixer`)
     and O(L) exact KV caches (for `SoftmaxFourierMixer`).
     """
 
-    def __init__(self, model: HybridFourierLM):
+    def __init__(self, model: HybridTimeScaleLM):
         self.model = model
         self.config = model.config
         self.mixers = model.mixers
@@ -417,7 +417,7 @@ def generate_cached(
 # ──────────────────────────────────────────────────────────────────────
 
 @torch.inference_mode()
-def verify_equivalence(model: HybridFourierLM, tokenizer: any, device: torch.device, prompt: str):
+def verify_equivalence(model: HybridTimeScaleLM, tokenizer: any, device: torch.device, prompt: str):
     """
     Rigorously test exact logit equivalence between full non-cached generation
     (`model.py`) and cached generation (`CachedHybridFourierEngine`).
@@ -513,7 +513,7 @@ def verify_equivalence(model: HybridFourierLM, tokenizer: any, device: torch.dev
 def interactive_loop(engine: CachedHybridFourierEngine, tokenizer: any, device: torch.device, args):
     """Simple REPL for chatting with the model using fast Linear + KV Caching."""
     print("╔═════════════════════════════════════════════════════════════════════════╗")
-    print("║      HybridFourierLM – Interactive Inference (`linear_inference.py`)    ║")
+    print("║      HybridTimeScaleLM – Interactive Inference (`linear_inference.py`)    ║")
     print("║  Powered by O(1) Recurrent Linear Attention & Softmax KV Caching        ║")
     print("║  Commands:  /paste (multi-line)   /file <path>   /clear   /quit         ║")
     print("╚═════════════════════════════════════════════════════════════════════════╝\n")
@@ -593,7 +593,7 @@ def interactive_loop(engine: CachedHybridFourierEngine, tokenizer: any, device: 
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        description="HybridFourierLM Fast Linear & KV Cached Inference (`linear_inference.py`)",
+        description="HybridTimeScaleLM Fast Linear & KV Cached Inference (`linear_inference.py`)",
         formatter_class=argparse.RawTextHelpFormatter,
     )
     p.add_argument("--model_path", type=str, default=None, help=f"HF repo id or local path. Default: '{DEFAULT_HF_REPO}'")

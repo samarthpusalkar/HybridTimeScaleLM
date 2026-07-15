@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-HybridFourierLM – Interactive Multi-Turn Chat Harness (`chat_demo.py`)
+HybridTimeScaleLM – Interactive Multi-Turn Chat Harness (`chat_demo.py`)
 =============================================================================
 A complete, interactive terminal chat demo & harness for testing your
-instruction-tuned `HybridFourierLM` model.
+instruction-tuned `HybridTimeScaleLM` model.
 
 Features:
   1. Multi-Turn History Management: Automatically formats conversational turns using
@@ -41,7 +41,7 @@ os.environ["PYTORCH_MPS_HIGH_WATERMARK_RATIO"] = "0.0"
 # Import our registered architecture from model.py
 import os, sys
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-from model import AutoConfig, AutoModelForCausalLM, GLOBAL_TOKENIZER_ID, HybridFourierConfig, HybridFourierLM  # noqa: F401
+from model import AutoConfig, AutoModelForCausalLM, GLOBAL_TOKENIZER_ID, HybridTimeScaleConfig, HybridTimeScaleLM, HybridFourierConfig, HybridFourierLM  # noqa: F401
 
 DEFAULT_LOCAL_CHECKPOINT = "checkpoints/specialist_l40s_tuned"
 DEFAULT_HUB_CHECKPOINT = "CodeIsAbstract/HybridTimeScaleModel-Specialist2-0.1B"
@@ -180,7 +180,7 @@ class ChatHarness:
 # ─────────────────────────────────────────────────────────────────────────────
 
 def main():
-    p = argparse.ArgumentParser(description="HybridFourierLM Interactive Chat Demo Harness")
+    p = argparse.ArgumentParser(description="HybridTimeScaleLM Interactive Chat Demo Harness")
     p.add_argument(
         "--model_path",
         type=str,
@@ -219,7 +219,7 @@ def main():
         dtype = torch.float32
 
     print("╔══════════════════════════════════════════════════════════════════════════════════╗")
-    print("║            HybridFourierLM – Interactive Chat Demo Harness (`chat_demo.py`)      ║")
+    print("║            HybridTimeScaleLM – Interactive Chat Demo Harness (`chat_demo.py`)      ║")
     print("╚══════════════════════════════════════════════════════════════════════════════════╝")
     print(f"  Model Path          : {model_path}")
     print(f"  Device / Precision  : {device.type.upper()} / {dtype}")
@@ -244,7 +244,7 @@ def main():
     model = AutoModelForCausalLM.from_pretrained(model_path, **load_kwargs)
     model.to(device)
     model.eval()
-    print("  [Model Ready] HybridFourierLM loaded successfully onto device!\n")
+    print("  [Model Ready] HybridTimeScaleLM loaded successfully onto device!\n")
 
     harness = ChatHarness(tokenizer, max_history_turns=5)
 

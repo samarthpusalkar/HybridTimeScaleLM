@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-HybridFourierLM – Parameter Analysis & Computation Inspection (`compute_params.py`)
+HybridTimeScaleLM – Parameter Analysis & Computation Inspection (`compute_params.py`)
 ===================================================================================
 Analyzes any HybridFourier checkpoint and outputs:
   1. Total Parameters (exact count & formatted M/B breakdown).
@@ -25,12 +25,12 @@ from transformers import AutoConfig, AutoModelForCausalLM
 # Import custom architecture registration
 import os, sys
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-from model import HybridFourierConfig, HybridFourierLM  # noqa: F401
+from model import HybridTimeScaleConfig, HybridTimeScaleLM, HybridFourierConfig, HybridFourierLM  # noqa: F401
 
 DEFAULT_HF_REPO = "CodeIsAbstract/HybridTimeScaleModel"
 
 
-def analyze_model_parameters(model: HybridFourierLM):
+def analyze_model_parameters(model: HybridTimeScaleLM):
     """Perform exact parameter counting and architectural breakdown."""
     config = model.config
     
@@ -93,10 +93,10 @@ def analyze_model_parameters(model: HybridFourierLM):
 
     # ── Display Report ───────────────────────────────────────────────
     print("╔══════════════════════════════════════════════════════════════════════════════════╗")
-    print("║                 HybridFourierLM – Parameter & Computation Report                 ║")
+    print("║                 HybridTimeScaleLM – Parameter & Computation Report                 ║")
     print("╚══════════════════════════════════════════════════════════════════════════════════╝\n")
 
-    print(f"  Model Source / ID       : {config._name_or_path or 'Custom HybridFourierLM'}")
+    print(f"  Model Source / ID       : {config._name_or_path or 'Custom HybridTimeScaleLM'}")
     print(f"  Architecture            : {config.num_layers} Layers ({config.layer_types.count('linear')} Linear, {config.layer_types.count('softmax')} Softmax)")
     print(f"  Dimensions              : Latent Dim = {d:,} | Vocab Size = {V:,} | Modes = {M:,}\n")
 
@@ -149,7 +149,7 @@ def analyze_model_parameters(model: HybridFourierLM):
 
 
 def main():
-    p = argparse.ArgumentParser(description="HybridFourierLM Parameter & Compute Analyzer")
+    p = argparse.ArgumentParser(description="HybridTimeScaleLM Parameter & Compute Analyzer")
     p.add_argument("--model_path", type=str, default=DEFAULT_HF_REPO, help=f"HF repo id or local path. Default: '{DEFAULT_HF_REPO}'")
     p.add_argument("--subfolder", type=str, default=None, help="Subfolder inside HF repo if applicable.")
     args = p.parse_args()

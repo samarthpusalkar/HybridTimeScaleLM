@@ -8,7 +8,7 @@ Downloads high-quality, continuous educational text samples from Hugging Face's
 `HuggingFaceFW/fineweb-edu` (`CC-MAIN-2025-26`) dataset and saves them as clean,
 non-repeating natural prose in `test_input/fineweb_sample.txt`.
 
-Why? Because `HybridFourierLM` was pre-trained on FineWeb-Edu, testing sequence length
+Why? Because `HybridTimeScaleLM` was pre-trained on FineWeb-Edu, testing sequence length
 extrapolation (+50% to +150% out-of-distribution lengths) on this exact educational
 distribution gives the cleanest, most authentic professor-grade perplexity curve!
 """

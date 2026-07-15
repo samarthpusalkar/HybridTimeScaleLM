@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-HybridFourierLM – SLM Benchmarking Pipeline (`benchmark_pipeline.py`)
+HybridTimeScaleLM – SLM Benchmarking Pipeline (`benchmark_pipeline.py`)
 =====================================================================
-Integrates `HybridFourierLM` (`model.py`) with `lm-evaluation-harness` (EleutherAI)
+Integrates `HybridTimeScaleLM` (`model.py`) with `lm-evaluation-harness` (EleutherAI)
 to run standard benchmarks tailored for Small Language Models (SLMs).
 
 Since your custom 3:1 Gated/Linear hybrid architecture differs from standard HuggingFace
@@ -70,7 +70,7 @@ except ImportError:
     sys.exit(1)
 
 # ── Import Custom Architecture ───────────────────────────────────────
-from model import AutoConfig, AutoModelForCausalLM, GLOBAL_TOKENIZER_ID, HybridFourierConfig, HybridFourierLM  # noqa: F401
+from model import AutoConfig, AutoModelForCausalLM, GLOBAL_TOKENIZER_ID, HybridTimeScaleConfig, HybridTimeScaleLM, HybridFourierConfig, HybridFourierLM  # noqa: F401
 from huggingface_hub import hf_hub_download
 
 DEFAULT_HF_REPO = "CodeIsAbstract/HybridTimeScaleModel"
@@ -86,19 +86,19 @@ BENCHMARK_SUITES = {
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Custom LM-Eval Wrapper for HybridFourierLM
+# Custom LM-Eval Wrapper for HybridTimeScaleLM
 # ─────────────────────────────────────────────────────────────────────────────
 
 class CustomHybridEvalLM(LMBaseClass):
     """
-    Adapter class wrapping `HybridFourierLM` into EleutherAI's `lm_eval` BaseLM / LM API.
+    Adapter class wrapping `HybridTimeScaleLM` into EleutherAI's `lm_eval` BaseLM / LM API.
     Handles batched log-likelihood scoring (`loglikelihood`, `loglikelihood_rolling`)
     and greedy generation (`generate_until`).
     """
 
     def __init__(
         self,
-        model: HybridFourierLM,
+        model: HybridTimeScaleLM,
         tokenizer: any,
         batch_size: int = 8,
         max_length: int = 512,
@@ -261,9 +261,9 @@ def load_custom_hybrid_model(
     subfolder: str | None,
     device: torch.device,
     dtype: torch.dtype = torch.float32,
-) -> tuple[HybridFourierLM, any]:
+) -> tuple[HybridTimeScaleLM, any]:
     """Loads weights and fast tokenizer."""
-    print(f"[pipeline] Loading HybridFourierLM from '{model_path}'" + (f" / {subfolder}" if subfolder else "") + f" onto {device}...")
+    print(f"[pipeline] Loading HybridTimeScaleLM from '{model_path}'" + (f" / {subfolder}" if subfolder else "") + f" onto {device}...")
     t0 = time.perf_counter()
 
     # Load Tokenizer
@@ -306,7 +306,7 @@ def load_custom_hybrid_model(
 
 # Backward compatibility alias
 load_model_and_tokenizer = load_custom_hybrid_model
-HybridFourierLMWrapper = CustomHybridEvalLM
+HybridTimeScaleLMWrapper = CustomHybridEvalLM
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -315,7 +315,7 @@ HybridFourierLMWrapper = CustomHybridEvalLM
 
 def main():
     parser = argparse.ArgumentParser(
-        description="HybridFourierLM SLM Benchmarking Pipeline (`benchmark_pipeline.py`)",
+        description="HybridTimeScaleLM SLM Benchmarking Pipeline (`benchmark_pipeline.py`)",
         formatter_class=argparse.RawTextHelpFormatter,
     )
     parser.add_argument("--model_path", type=str, default=DEFAULT_HF_REPO, help=f"Model repository path (default: {DEFAULT_HF_REPO})")
@@ -342,7 +342,7 @@ def main():
         task_list = BENCHMARK_SUITES[args.suite]
 
     print("╔══════════════════════════════════════════════════════════════════════════════════╗")
-    print("║                     HybridFourierLM SLM Benchmarking Pipeline                    ║")
+    print("║                     HybridTimeScaleLM SLM Benchmarking Pipeline                    ║")
     print("╚══════════════════════════════════════════════════════════════════════════════════╝\n")
     print(f"  LM-Eval Version         : {getattr(lm_eval, '__version__', LM_EVAL_VERSION)}")
     print(f"  Target Tasks            : {', '.join(task_list)}")

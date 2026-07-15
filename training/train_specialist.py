@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-HybridFourierLM – Specialist Instruct Fine-Tuning Script (`train_specialist.py`)
+HybridTimeScaleLM – Specialist Instruct Fine-Tuning Script (`train_specialist.py`)
 =============================================================================
 Optimized for high-performance training on modern GPUs (NVIDIA H100 / A100 / RTX 4090)
 as well as Apple Silicon (M1/M2/M3/M4 MPS unified memory).
@@ -13,7 +13,7 @@ and raw code repositories), a compact 117M model lacks parametric trivia memory 
 and raw Python AST structures. Training it to be a general open-domain "Oracle" (like ChatGPT via
 Alpaca/ShareGPT) forces it to confabulate and hallucinate.
 
-Instead, this script chat-tunes `HybridFourierLM` into a **Structural Specialist** using
+Instead, this script chat-tunes `HybridTimeScaleLM` into a **Structural Specialist** using
 industry-recommended task-specific datasets directly from HuggingFace Hub:
 1. **The RAG Summarizer / Reading Comprehension (`--task rag_squad`)**:
    Dataset: `squad_v2` (Stanford Question Answering Dataset v2)
@@ -81,7 +81,7 @@ if torch.backends.mps.is_available():
 # Import custom registered architecture from model.py
 import os, sys
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-from model import AutoConfig, AutoModelForCausalLM, GLOBAL_TOKENIZER_ID, HybridFourierConfig, HybridFourierLM  # noqa: F401
+from model import AutoConfig, AutoModelForCausalLM, GLOBAL_TOKENIZER_ID, HybridTimeScaleConfig, HybridTimeScaleLM, HybridFourierConfig, HybridFourierLM  # noqa: F401
 
 DEFAULT_MODEL_PATH = "CodeIsAbstract/HybridTimeScaleModel"
 DEFAULT_TOKENIZER_PATH = GLOBAL_TOKENIZER_ID
@@ -142,8 +142,8 @@ SAMPLE_SPECIALIST_DATA = {
             "Spider-Man was created by writer-editor Stan Lee and artist-co-plotter Steve Ditko."
         ),
         (
-            "Context: The HybridFourierLM architecture replaces standard quadratic $O(N^2)$ self-attention with linear $O(N)$ Fourier frequency mixing across 9 of its 12 layers. Every 4th layer uses precise softmax attention (`SoftmaxFourierMixer`) to anchor exact token retrieval.\n\nQuestion: Which layers in HybridFourierLM use exact softmax attention?",
-            "Every 4th layer in the 12-layer HybridFourierLM architecture uses exact softmax attention (`SoftmaxFourierMixer`)."
+            "Context: The HybridTimeScaleLM architecture replaces standard quadratic $O(N^2)$ self-attention with linear $O(N)$ Fourier frequency mixing across 9 of its 12 layers. Every 4th layer uses precise softmax attention (`SoftmaxFourierMixer`) to anchor exact token retrieval.\n\nQuestion: Which layers in HybridTimeScaleLM use exact softmax attention?",
+            "Every 4th layer in the 12-layer HybridTimeScaleLM architecture uses exact softmax attention (`SoftmaxFourierMixer`)."
         ),
         (
             "Context: Pre-training requires massive GPU High Bandwidth Memory (HBM) because it processes over 45,000 tokens per forward pass when using a batch size of 22 and sequence length of 2048. Storing backpropagation activations for all layers across these tokens takes dozens of gigabytes.\n\nQuestion: Why does pre-training require massive GPU memory?",
@@ -547,7 +547,7 @@ def apply_lora_to_model(model: nn.Module, rank: int = 16, alpha: float = 32.0) -
 # Live Verification & Hub Upload
 # ─────────────────────────────────────────────────────────────────────────────
 
-def run_specialist_verification(model: HybridFourierLM, tokenizer: AutoTokenizer, device: torch.device, system_prompt: str, sample_user_query: str):
+def run_specialist_verification(model: HybridTimeScaleLM, tokenizer: AutoTokenizer, device: torch.device, system_prompt: str, sample_user_query: str):
     """Verify specialist extraction behavior on a live evaluation prompt after training."""
     print("\n╔══════════════════════════════════════════════════════════════════════════════════╗")
     print("║                 POST-TRAINING SPECIALIST VERIFICATION                            ║")
@@ -595,11 +595,11 @@ def run_specialist_verification(model: HybridFourierLM, tokenizer: AutoTokenizer
     eval_model.train()
 
 
-def setup_auto_map_for_hub(model: HybridFourierLM):
+def setup_auto_map_for_hub(model: HybridTimeScaleLM):
     """Ensure `config.auto_map` is configured so `trust_remote_code=True` works seamlessly across HuggingFace Hub."""
     model.config.auto_map = {
-        "AutoConfig": "model.HybridFourierConfig",
-        "AutoModelForCausalLM": "model.HybridFourierLM",
+        "AutoConfig": "model.HybridTimeScaleConfig",
+        "AutoModelForCausalLM": "model.HybridTimeScaleLM",
     }
 
 
@@ -621,7 +621,7 @@ def push_custom_code_to_hub(repo_id: str):
 # ─────────────────────────────────────────────────────────────────────────────
 
 def main():
-    p = argparse.ArgumentParser(description="HybridFourierLM Specialist Instruct Fine-Tuning (H100 / CUDA Optimized)")
+    p = argparse.ArgumentParser(description="HybridTimeScaleLM Specialist Instruct Fine-Tuning (H100 / CUDA Optimized)")
     p.add_argument("--task", choices=["rag_squad", "json_router", "tone_corrector", "all", "custom"], default="rag_squad", help="Specialist task to chat-tune (`all` trains across all 3 recommended datasets).")
     p.add_argument("--model_path", type=str, default=DEFAULT_MODEL_PATH, help="Base model repository or local checkpoint path.")
     p.add_argument("--subfolder", type=str, default=None, help="Subfolder inside HF model repository if needed.")
@@ -676,7 +676,7 @@ def main():
     sys_prompt = args.system_prompt if args.system_prompt else SPECIALIST_SYSTEM_PROMPTS.get(args.task, SPECIALIST_SYSTEM_PROMPTS["custom"])
 
     print("╔══════════════════════════════════════════════════════════════════════════════════╗")
-    print("║        HybridFourierLM – Specialist Instruct Fine-Tuning (H100 Optimized)        ║")
+    print("║        HybridTimeScaleLM – Specialist Instruct Fine-Tuning (H100 Optimized)        ║")
     print("╚══════════════════════════════════════════════════════════════════════════════════╝")
     print(f"  Target Specialist : {args.task.upper()}")
     print(f"  System Prompt     : \"{sys_prompt if args.task != 'all' else '(Dynamic per task: RAG / JSON Router / Tone Corrector)'}\"")
@@ -798,7 +798,7 @@ def main():
     # 6. Push to Hugging Face Hub if requested
     if args.push_to_hub:
         print(f"\n[*] Pushing specialist checkpoint weights to HuggingFace Hub ({args.hub_model_id})...")
-        trainer.push_to_hub(commit_message=f"Specialist-tune HybridFourierLM for task: {args.task}")
+        trainer.push_to_hub(commit_message=f"Specialist-tune HybridTimeScaleLM for task: {args.task}")
         # push_custom_code_to_hub(args.hub_model_id)  # Omitted to protect custom model architecture IP
         print(f"\n🎉 [COMPLETE] Specialist Model weights are live on the Hub! Load alongside local `model.py` using:")
         print(f"    model = AutoModelForCausalLM.from_pretrained(\"{args.hub_model_id}\", trust_remote_code=False)")
@@ -807,7 +807,7 @@ def main():
     eval_task = "rag_squad" if args.task == "all" else args.task
     eval_sys_prompt = SPECIALIST_SYSTEM_PROMPTS[eval_task]
     sample_q = (
-        "Context: The HybridFourierLM architecture uses linear Fourier frequency mixing across 9 layers and exact softmax attention in every 4th layer to achieve high throughput.\n\nQuestion: Why does HybridFourierLM use exact softmax attention in every 4th layer?"
+        "Context: The HybridTimeScaleLM architecture uses linear Fourier frequency mixing across 9 layers and exact softmax attention in every 4th layer to achieve high throughput.\n\nQuestion: Why does HybridTimeScaleLM use exact softmax attention in every 4th layer?"
         if eval_task == "rag_squad" else (
             "Classify this user support query and extract routing entities into JSON:\nQuery: 'My database cluster has been unresponsive for 15 minutes and all customers are seeing 504 Gateway errors.'"
             if eval_task == "json_router" else

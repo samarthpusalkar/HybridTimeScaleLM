@@ -1,9 +1,9 @@
-# HybridFourierLM: A Theoretical & Empirical Exploration of Hybrid State Dynamics and Continuous-Time Fourier Position Embeddings
+# HybridTimeScaleLM: A Theoretical & Empirical Exploration of Hybrid State Dynamics and Continuous-Time Fourier Position Embeddings
 
 > **An empirical ablation study into sequence-length-agnostic linear attention, continuous-time phase kernels, and the exact state-compression tradeoffs of 3:1 Linear/Softmax architectures.**
 
 ![Training Loss Curve](pre-train_metrics/loss_plot_hybrid.png)
-*Figure 1: Pre-training convergence curve of the 117M HybridFourierLM architecture from scratch on 3.5B tokens of FineWeb-Edu. Achieved 2.60 CE Loss (~14.4 PPL) with zero gradient explosions or high-LR divergence.*
+*Figure 1: Pre-training convergence curve of the 117M HybridTimeScaleLM architecture from scratch on 3.5B tokens of FineWeb-Edu. Achieved 2.60 CE Loss (~14.4 PPL) with zero gradient explosions or high-LR divergence.*
 
 ---
 
@@ -13,7 +13,7 @@ Modern causal large language models face two fundamental tensions when scaling c
 1. **Positional Phase Aliasing vs. Interpolation:** Naive Rotary Position Embeddings (`RoPE`) experience catastrophic perplexity explosions (`>10,000 PPL`) beyond their trained context boundaries unless complex interpolation (e.g., *YaRN*, *LongRoPE*) is applied.
 2. **$O(N^2)$ Memory Bottlenecks vs. State Compression:** While State Space Models (*Mamba*) and linear recurrent models (*Katharopoulos*, *Griffin*) reduce memory footprint to $O(1)$, their fixed-size hidden states compress historical context, creating a known trade-off between general language fluency and exact, non-semantic token retrieval ("Needle-in-a-Haystack").
 
-Rather than claiming to replace production-scale $O(N^2)$ models or multi-million token *LongRoPE* systems, **HybridFourierLM (117M parameters)** is designed as a **rigorous empirical exploration of hybrid state dynamics**. Built from scratch on 3.5B tokens of FineWeb-Edu, two distinct architectural phenomena are isolated and evaluated:
+Rather than claiming to replace production-scale $O(N^2)$ models or multi-million token *LongRoPE* systems, **HybridTimeScaleLM (117M parameters)** is designed as a **rigorous empirical exploration of hybrid state dynamics**. Built from scratch on 3.5B tokens of FineWeb-Edu, two distinct architectural phenomena are isolated and evaluated:
 
 1. **Fourier-Phase Positional Robustness:** It is demonstrated that replacing discrete integer-indexed RoPE with a continuous-time phase modulation kernel ($\theta_i(t) = t / (\tau \cdot 10000^{2i/d})$) mathematically prevents catastrophic PPL divergence during zero-shot extrapolation up to $+100\%$ sequence length (`4,096 tokens`), maintaining **`17.82 PPL`** (+50% context) on exact pre-training domain evaluation.
 2. **Exposing the 3:1 Hybrid State Bottleneck:** Clear quantitative proof is provided regarding the division of labor—and exact saturation boundaries—in a 3:1 (75% Linear / 25% Softmax) hybrid network: while semantic concepts (`"Excalibur"`) achieve **100% exact match retrieval** at 1,072 token depth, arbitrary non-semantic numerical passkeys (`"91834"`) expose the exact state-compression limits of linear accumulators.
@@ -25,12 +25,12 @@ Rather than claiming to replace production-scale $O(N^2)$ models or multi-millio
 ### A. Continuous-Time Fourier Phase Modulation (`t / time_scale`)
 Standard RoPE rotates query and key vectors using integer position indices $m \in \{0, 1, \dots, L-1\}$. When an inference sequence exceeds $L$, high-frequency dimensions oscillate unpredictably, causing attention weights to shatter and perplexity to spike into five digits.
 
-In `HybridFourierLM`, sequence progression is treated as a continuous physical phase evolution across continuous time $t$:
+In `HybridTimeScaleLM`, sequence progression is treated as a continuous physical phase evolution across continuous time $t$:
 $$\theta_i(t) = \frac{t}{\tau \cdot 10000^{2i/d}}$$
 Where $\tau = 128.0$ acts as a global phase scaling constant (`time_scale`). By projecting queries and keys through continuous Fourier phase kernels ($Q \cdot \cos(\theta) + Q \cdot \sin(\theta)$), phase differences between distant tokens remain smooth across arbitrary context horizons. This mathematical continuity allows the base model to scale out to 2x+ training length zero-shot without needing YaRN or LongRoPE search schedules.
 
 ### B. Bounded Denominator Normalization in Linear Attention
-In pure linear attention (`LinearFourierMixer`), recurrent state updates frequently suffer from numerical instability at high learning rates ($\ge 6\times 10^{-4}$) due to unbounded denominator division. To guarantee exact Lipschitz continuity and prevent logit drift across multi-billion token pre-training runs, an absolute row-sum bounded denominator is enforced (`|sum(A)| + 1.0`):
+In pure linear attention (`LinearTimeScaleMixer`), recurrent state updates frequently suffer from numerical instability at high learning rates ($\ge 6\times 10^{-4}$) due to unbounded denominator division. To guarantee exact Lipschitz continuity and prevent logit drift across multi-billion token pre-training runs, an absolute row-sum bounded denominator is enforced (`|sum(A)| + 1.0`):
 $$\text{Output}_i = \frac{\sum_{j \le i} \phi(Q_i)\phi(K_j)^T V_j}{\left|\sum_{j \le i} \phi(Q_i)\phi(K_j)^T\right| + 1.0}$$
 
 ---
@@ -49,7 +49,7 @@ To evaluate real-world out-of-distribution robustness, the model (`CodeIsAbstrac
 | **3,072 tokens** | **$+50\%$ Zero-Shot Extrapolation** | `2.8802` | **`17.82`** | **Stable phase extrapolation (+50%)** |
 | **4,096 tokens** | **$+100\%$ Zero-Shot Extrapolation** | `3.2112` | **`24.81`** | **Stable phase extrapolation (+100%)** |
 
-> **Key Theoretical Validation:** A naive 2,048-trained RoPE model pushed to $+100\%$ context length (`4,096 tokens`) experiences instant numerical collapse ($>10,000\text{ PPL}$). `HybridFourierLM` maintains **`24.81 PPL`** on its native educational distribution, confirming that continuous-time Fourier phase kernels successfully bound extrapolation perplexity without post-training interpolation.
+> **Key Theoretical Validation:** A naive 2,048-trained RoPE model pushed to $+100\%$ context length (`4,096 tokens`) experiences instant numerical collapse ($>10,000\text{ PPL}$). `HybridTimeScaleLM` maintains **`24.81 PPL`** on its native educational distribution, confirming that continuous-time Fourier phase kernels successfully bound extrapolation perplexity without post-training interpolation.
 
 ---
 
@@ -106,9 +106,9 @@ python chat_demo.py --prompt "Explain how linear attention scales linearly with 
 
 ## 5. Conclusion & Future Directions
 
-`HybridFourierLM` demonstrates that first-principles mathematical intuition can cure the catastrophic positional aliasing of standard RoPE/Softmax models within tight compute budgets (`117M params / 3.5B tokens`). Furthermore, the empirical retrieval results clearly diagnose the state-capacity limits of 3:1 linear hybrids.
+`HybridTimeScaleLM` demonstrates that first-principles mathematical intuition can cure the catastrophic positional aliasing of standard RoPE/Softmax models within tight compute budgets (`117M params / 3.5B tokens`). Furthermore, the empirical retrieval results clearly diagnose the state-capacity limits of 3:1 linear hybrids.
 
 **Proposed Future Research:**
 1. **Architectural Rebalancing:** Shifting from a 3:1 ratio to a 1:1 or 2:1 Softmax-to-Linear ratio to expand exact point-to-point numerical routing capacity while retaining linear complexity benefits.
-2. **Memory Decay & Gating Mechanisms:** Introducing specialized data-dependent forget gates inside the `LinearFourierMixer` ($S_t = \alpha S_{t-1} + K^T V$) to prevent state saturation when encountering dense numerical data.
+2. **Memory Decay & Gating Mechanisms:** Introducing specialized data-dependent forget gates inside the `LinearTimeScaleMixer` ($S_t = \alpha S_{t-1} + K^T V$) to prevent state saturation when encountering dense numerical data.
 3. **Continuous Phase Scaling:** Scaling the continuous Fourier kernel (`time_scale`) to 1.5B+ parameter regimes.

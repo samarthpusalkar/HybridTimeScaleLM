@@ -63,7 +63,8 @@ _mu._load_state_dict_into_model = _patched_load_state_dict_into_model
 # Config
 # ──────────────────────────────────────────────────────────────────────
 
-class HybridFourierConfig(PretrainedConfig):
+class HybridTimeScaleConfig(PretrainedConfig):
+    model_type = "hybrid_timescale_lm"
     model_type = "hybrid_fourier_lm"
 
     def __init__(
@@ -388,8 +389,8 @@ class HybridSpectralBlock(nn.Module):
 # Full model
 # ──────────────────────────────────────────────────────────────────────
 
-class HybridFourierPreTrainedModel(PreTrainedModel):
-    config_class = HybridFourierConfig
+class HybridTimeScalePreTrainedModel(PreTrainedModel):
+    config_class = HybridTimeScaleConfig
     base_model_prefix = "hybrid_fourier"
     supports_gradient_checkpointing = True
     _no_split_modules = ["HybridSpectralBlock"]
@@ -407,7 +408,7 @@ class HybridFourierPreTrainedModel(PreTrainedModel):
             torch.nn.init.ones_(module.weight)
 
 
-class HybridFourierLM(HybridFourierPreTrainedModel, GenerationMixin):
+class HybridTimeScaleLM(HybridTimeScalePreTrainedModel, GenerationMixin):
     @classmethod
     def from_pretrained(cls, pretrained_model_name_or_path, *model_args, **kwargs):
         model = super().from_pretrained(pretrained_model_name_or_path, *model_args, **kwargs)
@@ -532,5 +533,20 @@ class HybridFourierLM(HybridFourierPreTrainedModel, GenerationMixin):
 
 
 # ── Register with AutoClasses ────────────────────────────────────────
-AutoConfig.register("hybrid_fourier_lm", HybridFourierConfig)
-AutoModelForCausalLM.register(HybridFourierConfig, HybridFourierLM)
+# Backwards compatibility aliases for Hugging Face checkpoints
+HybridFourierConfig = HybridTimeScaleConfig
+HybridFourierPreTrainedModel = HybridTimeScalePreTrainedModel
+HybridFourierLM = HybridTimeScaleLM
+
+class HybridTimeScaleModernConfig(HybridTimeScaleConfig):
+    model_type = "hybrid_timescale_lm"
+
+class HybridTimeScaleModernLM(HybridTimeScaleLM):
+    config_class = HybridTimeScaleModernConfig
+
+AutoConfig.register("hybrid_fourier_lm", HybridTimeScaleConfig)
+AutoConfig.register("hybrid_timescale_lm", HybridTimeScaleModernConfig)
+AutoModelForCausalLM.register(HybridTimeScaleConfig, HybridTimeScaleLM)
+AutoModelForCausalLM.register(HybridTimeScaleModernConfig, HybridTimeScaleModernLM)
+
+

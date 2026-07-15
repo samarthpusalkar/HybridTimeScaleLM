@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-HybridFourierLM – Instruction & Chat Fine-Tuning via HuggingFace `Trainer`
+HybridTimeScaleLM – Instruction & Chat Fine-Tuning via HuggingFace `Trainer`
 =============================================================================
-Fine-tunes `model.py` (HybridFourierLM) using standard `transformers.Trainer`,
+Fine-tunes `model.py` (HybridTimeScaleLM) using standard `transformers.Trainer`,
 with native support for Hugging Face Hub uploading (`--push_to_hub`) to:
   `CodeIsAbstract/HybridTimeScaleModel-Instruct-Tuned-0.1B`
 
@@ -56,7 +56,7 @@ os.environ["PYTORCH_MPS_HIGH_WATERMARK_RATIO"] = "0.0"
 # Import our custom registered architecture from model.py
 import os, sys
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-from model import AutoConfig, AutoModelForCausalLM, GLOBAL_TOKENIZER_ID, HybridFourierConfig, HybridFourierLM  # noqa: F401
+from model import AutoConfig, AutoModelForCausalLM, GLOBAL_TOKENIZER_ID, HybridTimeScaleConfig, HybridTimeScaleLM, HybridFourierConfig, HybridFourierLM  # noqa: F401
 
 DEFAULT_MODEL_PATH = "CodeIsAbstract/HybridTimeScaleModel"
 DEFAULT_TOKENIZER_PATH = GLOBAL_TOKENIZER_ID
@@ -71,7 +71,7 @@ DEFAULT_HUB_REPO = "CodeIsAbstract/HybridTimeScaleModel-Instruct-Tuned-0.1B"
 SAMPLE_CHAT_PAIRS = [
     (
         "Who are you and what is your architecture?",
-        "I am Antigravity Assistant, an interactable AI assistant powered by the HybridFourierLM architecture! Instead of standard $O(N^2)$ self-attention everywhere, I use a hybrid combination of linear Fourier frequency mixing and causal self-attention across 12 spectral layers."
+        "I am Antigravity Assistant, an interactable AI assistant powered by the HybridTimeScaleLM architecture! Instead of standard $O(N^2)$ self-attention everywhere, I use a hybrid combination of linear Fourier frequency mixing and causal self-attention across 12 spectral layers."
     ),
     (
         "How do you process sequences across time?",
@@ -392,7 +392,7 @@ def apply_lora_to_model(model: nn.Module, rank: int = 16, alpha: float = 32.0) -
 # Verification Inference & Hub Upload
 # ─────────────────────────────────────────────────────────────────────────────
 
-def run_sample_inference(model: HybridFourierLM, tokenizer: AutoTokenizer, device: torch.device, prompt: str):
+def run_sample_inference(model: HybridTimeScaleLM, tokenizer: AutoTokenizer, device: torch.device, prompt: str):
     """Run a live verification prompt to show the interactable assistant in action."""
     print("\n╔══════════════════════════════════════════════════════════════════════════════════╗")
     print("║                 LIVE INFERENCE VERIFICATION (Chat Assistant)                     ║")
@@ -436,11 +436,11 @@ def run_sample_inference(model: HybridFourierLM, tokenizer: AutoTokenizer, devic
     model.train()
 
 
-def setup_auto_map_for_hub(model: HybridFourierLM):
+def setup_auto_map_for_hub(model: HybridTimeScaleLM):
     """Ensure `config.auto_map` is configured so `trust_remote_code=True` works across the Hub."""
     model.config.auto_map = {
-        "AutoConfig": "model.HybridFourierConfig",
-        "AutoModelForCausalLM": "model.HybridFourierLM",
+        "AutoConfig": "model.HybridTimeScaleConfig",
+        "AutoModelForCausalLM": "model.HybridTimeScaleLM",
     }
 
 
@@ -458,7 +458,7 @@ def push_custom_code_to_hub(repo_id: str):
 
 
 def main():
-    p = argparse.ArgumentParser(description="HybridFourierLM Chat Fine-Tuning via Hugging Face Trainer")
+    p = argparse.ArgumentParser(description="HybridTimeScaleLM Chat Fine-Tuning via Hugging Face Trainer")
     p.add_argument("--model_path", type=str, default=DEFAULT_MODEL_PATH, help="Base model repository or checkpoint path.")
     p.add_argument("--subfolder", type=str, default=None, help="Subfolder in HF repo if needed.")
     p.add_argument("--dataset", type=str, default=None, help="Path to custom JSONL chat dataset (`prompt`, `response` keys).")
@@ -497,7 +497,7 @@ def main():
         dtype = torch.float32 if device.type in ["mps", "cpu"] else (torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16)
 
     print("╔══════════════════════════════════════════════════════════════════════════════════╗")
-    print("║          HybridFourierLM – Chat Fine-Tuning via HuggingFace `Trainer`            ║")
+    print("║          HybridTimeScaleLM – Chat Fine-Tuning via HuggingFace `Trainer`            ║")
     print("╚══════════════════════════════════════════════════════════════════════════════════╝")
     print(f"  Device              : {device.type.upper()} ({'Apple AMX / Unified Memory' if device.type == 'mps' else device})")
     print(f"  Precision (dtype)   : {dtype}")
@@ -602,7 +602,7 @@ def main():
     # 6. Push to Hugging Face Hub (if requested)
     if args.push_to_hub:
         print(f"\n[*] Pushing model weights and config to HuggingFace Hub ({args.hub_model_id})...")
-        trainer.push_to_hub(commit_message="Instruct-tune HybridFourierLM for interactive chat")
+        trainer.push_to_hub(commit_message="Instruct-tune HybridTimeScaleLM for interactive chat")
         # push_custom_code_to_hub(args.hub_model_id)  # Omitted to protect custom model architecture IP
         print(f"\n🎉 [COMPLETE] Model weights are live on the Hub! Load alongside local `model.py` using:")
         print(f"    model = AutoModelForCausalLM.from_pretrained(\"{args.hub_model_id}\", trust_remote_code=False)")

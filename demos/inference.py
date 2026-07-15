@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-HybridFourierLM – Inference Script
+HybridTimeScaleLM – Inference Script
 ====================================
 Loads the model from HuggingFace Hub (or local path) and runs inference.
 
@@ -49,7 +49,7 @@ from huggingface_hub import hf_hub_download
 
 # ── Import & register the custom model classes ──────────────────────
 # This import triggers AutoConfig.register / AutoModelForCausalLM.register
-from model import AutoConfig, AutoModelForCausalLM, GLOBAL_TOKENIZER_ID, HybridFourierConfig, HybridFourierLM  # noqa: F401
+from model import AutoConfig, AutoModelForCausalLM, GLOBAL_TOKENIZER_ID, HybridTimeScaleConfig, HybridTimeScaleLM, HybridFourierConfig, HybridFourierLM  # noqa: F401
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -122,7 +122,7 @@ def load_model_and_tokenizer(
     tokenizer_subfolder: str | None = None,
 ) -> tuple:
     """
-    Load a HybridFourierLM checkpoint and its tokenizer.
+    Load a HybridTimeScaleLM checkpoint and its tokenizer.
 
     model_path : HF repo id  (e.g. "CodeIsAbstract/HybridTimeScaleModel")
                  or a local directory path.
@@ -313,7 +313,7 @@ def generate_text(
 def interactive_loop(model, tokenizer, device, args):
     """Simple REPL for chatting with the model."""
     print("╔═════════════════════════════════════════════════════════════════════════╗")
-    print("║        HybridFourierLM – Interactive Inference (`inference.py`)         ║")
+    print("║        HybridTimeScaleLM – Interactive Inference (`inference.py`)         ║")
     print("║  Commands:  /paste (multi-line)   /file <path>   /clear   /quit         ║")
     print("╚═════════════════════════════════════════════════════════════════════════╝\n")
 
@@ -436,7 +436,7 @@ def batch_inference(model, tokenizer, device, args):
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        description="HybridFourierLM inference – MPS / CUDA / CPU\n\n"
+        description="HybridTimeScaleLM inference – MPS / CUDA / CPU\n\n"
                     f"Default model : {DEFAULT_HF_REPO}\n"
                     f"Default tokenizer : {DEFAULT_TOKENIZER}",
         formatter_class=argparse.RawTextHelpFormatter,

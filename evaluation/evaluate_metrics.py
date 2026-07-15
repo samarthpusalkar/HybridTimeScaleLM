@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-HybridFourierLM – Quantitative Extrapolation & Metrics Test Suite (`evaluate_metrics.py`)
+HybridTimeScaleLM – Quantitative Extrapolation & Metrics Test Suite (`evaluate_metrics.py`)
 =============================================================================================
 A complete, standalone evaluation script designed to generate hard, measurable quantitative
 metrics across both in-distribution (<=2,048 tokens) and deep out-of-distribution (>2,048 up to 5,120+ tokens).
@@ -54,8 +54,8 @@ try:
         AutoConfig,
         AutoModelForCausalLM,
         GLOBAL_TOKENIZER_ID,
-        HybridFourierConfig,
-        HybridFourierLM,
+        HybridTimeScaleConfig,
+        HybridTimeScaleLM,
     )
 except ImportError as e:
     print(f"[error] Failed to import `model.py`. Please run this script inside the folder containing `model.py` ({e})")
@@ -170,7 +170,7 @@ def resolve_dtype(device: torch.device) -> torch.dtype:
 # Tokenizer & Model Loader
 # ──────────────────────────────────────────────────────────────────────
 
-def load_eval_suite(model_path: str, device: torch.device, dtype: torch.dtype) -> Tuple[HybridFourierLM, any]:
+def load_eval_suite(model_path: str, device: torch.device, dtype: torch.dtype) -> Tuple[HybridTimeScaleLM, any]:
     print(f"\n==============================================================================")
     print(f"       LOADING EVALUATION SUITE (`{model_path}`)")
     print(f"==============================================================================")
@@ -206,7 +206,7 @@ def load_eval_suite(model_path: str, device: torch.device, dtype: torch.dtype) -
 # ──────────────────────────────────────────────────────────────────────
 
 def evaluate_context_perplexity(
-    model: HybridFourierLM,
+    model: HybridTimeScaleLM,
     tokenizer: any,
     text: str,
     device: torch.device,
@@ -263,7 +263,7 @@ def evaluate_context_perplexity(
 # ──────────────────────────────────────────────────────────────────────
 
 def evaluate_passkey_retrieval(
-    model: HybridFourierLM,
+    model: HybridTimeScaleLM,
     tokenizer: any,
     device: torch.device,
     haystack_text: str,
@@ -322,7 +322,7 @@ def evaluate_passkey_retrieval(
 # ──────────────────────────────────────────────────────────────────────
 
 def evaluate_word_retrieval(
-    model: HybridFourierLM,
+    model: HybridTimeScaleLM,
     tokenizer: any,
     device: torch.device,
     haystack_text: str,
@@ -381,7 +381,7 @@ def evaluate_word_retrieval(
 # ──────────────────────────────────────────────────────────────────────
 
 def evaluate_generation_speed(
-    model: HybridFourierLM,
+    model: HybridTimeScaleLM,
     tokenizer: any,
     device: torch.device,
     prompt: str = "The primary role of chlorophyll during photosynthesis is to",
@@ -427,7 +427,7 @@ def evaluate_generation_speed(
 # ──────────────────────────────────────────────────────────────────────
 
 def main():
-    parser = argparse.ArgumentParser(description="Run complete quantitative evaluation suite on HybridFourierLM.")
+    parser = argparse.ArgumentParser(description="Run complete quantitative evaluation suite on HybridTimeScaleLM.")
     parser.add_argument("--model_path", type=str, default="CodeIsAbstract/HybridTimeScaleModel", help="HuggingFace Hub ID or local checkpoint folder.")
     parser.add_argument("--text_file", type=str, default=None, help="Optional external text file (.txt) for perplexity evaluation.")
     parser.add_argument("--start_len", type=int, default=1024, help="Starting sequence window length for PPL check (default: 1024).")

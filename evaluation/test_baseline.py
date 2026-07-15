@@ -122,7 +122,7 @@ def run_baseline_checklist(
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Test baseline behavior of HybridFourierLM across specialist tasks.")
+    parser = argparse.ArgumentParser(description="Test baseline behavior of HybridTimeScaleLM across specialist tasks.")
     parser.add_argument("--model_path", type=str, default="CodeIsAbstract/HybridTimeScaleModel", help="Base model repository or local checkpoint path.")
     parser.add_argument("--max_new_tokens", type=int, default=48, help="Maximum number of new tokens to generate.")
     parser.add_argument("--greedy", action="store_true", help="Use deterministic greedy decoding (`do_sample=False`).")
