@@ -1,0 +1,38 @@
+{
+  "results": {
+    "lambada_openai": {
+      "ppl": 155.3869306356101,
+      "ppl_stderr": 7.308394968154615,
+      "acc": 0.22200659809819523,
+      "acc_stderr": 0.005790058754138105
+    },
+    "hellaswag": {
+      "acc": 0.28978291177056364,
+      "acc_stderr": 0.004527343651130804,
+      "acc_norm": 0.31597291376219877,
+      "acc_norm_stderr": 0.004639520453444028
+    },
+    "arc_easy": {
+      "acc": 0.48358585858585856,
+      "acc_stderr": 0.010254253565929305,
+      "acc_norm": 0.42297979797979796,
+      "acc_norm_stderr": 0.010137328382209114
+    }
+  },
+  "versions": {
+    "lambada_openai": 0,
+    "hellaswag": 0,
+    "arc_easy": 0
+  },
+  "config": {
+    "model": "<__main__.CustomHybridEvalLM object at 0x3123d2970>",
+    "model_args": null,
+    "num_fewshot": 0,
+    "batch_size": 8,
+    "device": null,
+    "no_cache": true,
+    "limit": null,
+    "bootstrap_iters": 100000,
+    "description_dict": null
+  }
+}
