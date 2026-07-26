@@ -193,6 +193,8 @@ class LinearFourierMixer(nn.Module):
                 A_chunk = A_chunk / row_denom
 
                 v1_chunk = torch.einsum('b h i j, b j h d -> b i h d', A_chunk, v1_past)
+                # Prevent activation explosion at long contexts (8k+) to prevent NaN divergence
+                v1_chunk = torch.clamp(v1_chunk, min=-100.0, max=100.0)
                 out_chunks.append(v1_chunk.to(orig_dtype))
             v1_token_mixed = torch.cat(out_chunks, dim=1).reshape(B, seq_len, C)
             v1_token_mixed = self.dropout(v1_token_mixed)
@@ -216,6 +218,8 @@ class LinearFourierMixer(nn.Module):
 
             v1_heads = v1.view(B, seq_len, self.num_heads, self.head_dim)
             v1_token_mixed = torch.einsum('b h i j, b j h d -> b i h d', A, v1_heads)
+            # Prevent activation explosion at long contexts (8k+) to prevent NaN divergence
+            v1_token_mixed = torch.clamp(v1_token_mixed, min=-100.0, max=100.0)
             v1_token_mixed = v1_token_mixed.reshape(B, seq_len, C)
             v1_token_mixed = self.dropout(v1_token_mixed)
             if attention_mask is not None:
