@@ -189,7 +189,7 @@ class LinearFourierMixer(nn.Module):
                     pad_mask = attention_mask[:, None, None, :i_end].to(dtype=A_chunk.dtype)
                     A_chunk = A_chunk * pad_mask
 
-                row_denom = torch.abs(A_chunk.sum(dim=-1, keepdim=True)) + 1.0
+                row_denom = A_chunk.sum(dim=-1, keepdim=True).clamp(min=1e-4)
                 A_chunk = A_chunk / row_denom
 
                 v1_chunk = torch.einsum('b h i j, b j h d -> b i h d', A_chunk, v1_past)
@@ -210,7 +210,7 @@ class LinearFourierMixer(nn.Module):
                 pad_mask = attention_mask[:, None, None, :].to(dtype=A.dtype)
                 A = A * pad_mask
 
-            row_denom = torch.abs(A.sum(dim=-1, keepdim=True)) + 1.0
+            row_denom = A.sum(dim=-1, keepdim=True).clamp(min=1e-4)
             A = A / row_denom
             A = A.to(orig_dtype)
 
