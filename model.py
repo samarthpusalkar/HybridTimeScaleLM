@@ -30,33 +30,34 @@ import os
 os.environ.setdefault("PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION", "python")
 
 # Ensure `transformers` automatically strips `_orig_mod.` prefixes left by `torch.compile` / `Trainer` wrappers across all load paths
-import transformers.modeling_utils as _mu
+import transformers
+if str(transformers.__version__).startswith('4'):
+    import transformers.modeling_utils as _mu
 
-def _clean_sd_keys(sd):
-    if isinstance(sd, dict):
-        keys = list(sd.keys())
-        for k in keys:
-            if k.startswith("_orig_mod."):
-                clean_k = k[len("_orig_mod."):]
-                sd[clean_k] = sd.pop(k)
-    return sd
+    def _clean_sd_keys(sd):
+        if isinstance(sd, dict):
+            keys = list(sd.keys())
+            for k in keys:
+                if k.startswith("_orig_mod."):
+                    clean_k = k[len("_orig_mod."):]
+                    sd[clean_k] = sd.pop(k)
+        return sd
 
-_orig_load_state_dict = _mu.load_state_dict
-def _patched_load_state_dict(*args, **kwargs):
-    return _clean_sd_keys(_orig_load_state_dict(*args, **kwargs))
-_mu.load_state_dict = _patched_load_state_dict
+    _orig_load_state_dict = _mu.load_state_dict
+    def _patched_load_state_dict(*args, **kwargs):
+        return _clean_sd_keys(_orig_load_state_dict(*args, **kwargs))
+    _mu.load_state_dict = _patched_load_state_dict
 
-if hasattr(_mu, "safe_load_file"):
-    _orig_safe_load_file = _mu.safe_load_file
-    def _patched_safe_load_file(*args, **kwargs):
-        return _clean_sd_keys(_orig_safe_load_file(*args, **kwargs))
-    _mu.safe_load_file = _patched_safe_load_file
-
-_orig_load_state_dict_into_model = _mu._load_state_dict_into_model
-def _patched_load_state_dict_into_model(model_to_load, state_dict, *args, **kwargs):
-    _clean_sd_keys(state_dict)
-    return _orig_load_state_dict_into_model(model_to_load, state_dict, *args, **kwargs)
-_mu._load_state_dict_into_model = _patched_load_state_dict_into_model
+    if hasattr(_mu, "safe_load_file"):
+        _orig_safe_load_file = _mu.safe_load_file
+        def _patched_safe_load_file(*args, **kwargs):
+            return _clean_sd_keys(_orig_safe_load_file(*args, **kwargs))
+        _mu.safe_load_file = _patched_safe_load_file
+    _orig_load_state_dict_into_model = _mu._load_state_dict_into_model
+    def _patched_load_state_dict_into_model(model_to_load, state_dict, *args, **kwargs):
+        _clean_sd_keys(state_dict)
+        return _orig_load_state_dict_into_model(model_to_load, state_dict, *args, **kwargs)
+    _mu._load_state_dict_into_model = _patched_load_state_dict_into_model
 
 
 # ──────────────────────────────────────────────────────────────────────
