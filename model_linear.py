@@ -507,7 +507,7 @@ class HybridTimeScaleLM(HybridTimeScalePreTrainedModel, GenerationMixin):
         self.lm_head = new_embedding
 
     def forward(self, input_ids=None, attention_mask=None, labels=None,
-                past_key_values=None, use_cache=None, inputs_embeds=None, **kwargs):
+                past_key_values=None, use_cache=None, inputs_embeds=None):
         if inputs_embeds is None:
             z = self.embedding(input_ids)
         else:
