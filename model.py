@@ -190,6 +190,12 @@ class LinearFourierMixer(nn.Module):
                     A_chunk = A_chunk * pad_mask
 
                 row_denom = A_chunk.sum(dim=-1, keepdim=True).clamp(min=1e-4)
+                
+                if A_chunk.requires_grad:
+                    A_chunk.register_hook(lambda grad: torch.clamp(grad, min=-30000.0, max=30000.0))
+                if row_denom.requires_grad:
+                    row_denom.register_hook(lambda grad: torch.clamp(grad, min=-30000.0, max=30000.0))
+                    
                 A_chunk = A_chunk / row_denom
 
                 v1_chunk = torch.einsum('b h i j, b j h d -> b i h d', A_chunk, v1_past)
@@ -213,6 +219,12 @@ class LinearFourierMixer(nn.Module):
                 A = A * pad_mask
 
             row_denom = A.sum(dim=-1, keepdim=True).clamp(min=1e-4)
+            
+            if A.requires_grad:
+                A.register_hook(lambda grad: torch.clamp(grad, min=-30000.0, max=30000.0))
+            if row_denom.requires_grad:
+                row_denom.register_hook(lambda grad: torch.clamp(grad, min=-30000.0, max=30000.0))
+                
             A = A / row_denom
             A = A.to(orig_dtype)
 
